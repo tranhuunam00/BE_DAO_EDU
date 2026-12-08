@@ -196,11 +196,20 @@ async function main() {
       ['62000000-0000-4000-8000-000000000005', levels[4][0], 420000, 220000, 120000],
       ['62000000-0000-4000-8000-000000000006', levels[5][0], 300000, 150000, 80000]
     ];
+    // Giống dữ liệu thật (migration AddTypeToCourseLevelPricingAndSplitRecords): mỗi loại giá là 1 dòng riêng.
     for (const p of pricing) {
       await client.query(`
-        INSERT INTO "course_level_pricing" ("id", "course_level_id", "price_per_session", "teacher_wage_per_session", "ta_wage_per_session", "effective_from")
-        VALUES ($1, $2, $3, $4, $5, '2026-01-01');
-      `, p);
+        INSERT INTO "course_level_pricing" ("id", "course_level_id", "price_per_session", "teacher_wage_per_session", "ta_wage_per_session", "effective_from", "type")
+        VALUES ($1, $2, $3, 0, 0, '2026-01-01', 'student');
+      `, [p[0], p[1], p[2]]);
+      await client.query(`
+        INSERT INTO "course_level_pricing" ("course_level_id", "price_per_session", "teacher_wage_per_session", "ta_wage_per_session", "effective_from", "type")
+        VALUES ($1, 0, $2, 0, '2026-01-01', 'teacher');
+      `, [p[1], p[3]]);
+      await client.query(`
+        INSERT INTO "course_level_pricing" ("course_level_id", "price_per_session", "teacher_wage_per_session", "ta_wage_per_session", "effective_from", "type")
+        VALUES ($1, 0, 0, $2, '2026-01-01', 'ta');
+      `, [p[1], p[4]]);
     }
 
     // 11. Classes
@@ -353,9 +362,9 @@ async function main() {
       `, wi);
     }
 
-    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" IN ($2, $3)`, [wages[2][0], sessions[0][0], sessions[1][0]]);
-    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" = $2`, [wages[3][0], sessions[3][0]]);
-    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" = $2`, [wages[4][0], sessions[5][0]]);
+    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id AND p.type = 'teacher' ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" IN ($2, $3)`, [wages[2][0], sessions[0][0], sessions[1][0]]);
+    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id AND p.type = 'teacher' ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" = $2`, [wages[3][0], sessions[3][0]]);
+    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id AND p.type = 'teacher' ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" = $2`, [wages[4][0], sessions[5][0]]);
 
     // 20. Attendance
     const attendance = [
@@ -383,7 +392,7 @@ async function main() {
                WHEN $4::boolean = false THEN 0
                ELSE COALESCE((SELECT p.price_per_session FROM class_sessions s JOIN classes c ON c.id = s.class_id
                               JOIN course_level_pricing p ON p.course_level_id = c.course_level_id
-                              WHERE s.id = $1 ORDER BY p.effective_from DESC LIMIT 1), 0) END);
+                              WHERE s.id = $1 AND p.type = 'student' ORDER BY p.effective_from DESC LIMIT 1), 0) END);
       `, row);
     }
 

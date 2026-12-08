@@ -96,7 +96,7 @@ export class TypeOrmCoursePricingPersistenceAdapter implements CoursePricingPers
       .innerJoin('session.classEntity', 'class')
       .where('class.course_level_id = :levelId', { levelId })
       .andWhere('att.bill_id IS NOT NULL')
-      .select('MAX(session.date)', 'maxDate')
+      .select("TO_CHAR(MAX(session.date), 'YYYY-MM-DD')", 'maxDate') // chuỗi YYYY-MM-DD: so sánh được với effectiveFrom/To
       .getRawOne();
     return result?.maxDate || null;
   }
@@ -108,7 +108,7 @@ export class TypeOrmCoursePricingPersistenceAdapter implements CoursePricingPers
       .innerJoin('session.classEntity', 'class')
       .where('class.course_level_id = :levelId', { levelId })
       .andWhere('session.wage_id IS NOT NULL')
-      .select('MAX(session.date)', 'maxDate')
+      .select("TO_CHAR(MAX(session.date), 'YYYY-MM-DD')", 'maxDate') // chuỗi YYYY-MM-DD: so sánh được với effectiveFrom/To
       .getRawOne();
     return result?.maxDate || null;
   }
@@ -120,7 +120,7 @@ export class TypeOrmCoursePricingPersistenceAdapter implements CoursePricingPers
       .innerJoin('session.classEntity', 'class')
       .where('class.course_level_id = :levelId', { levelId })
       .andWhere('session.assistant_wage_id IS NOT NULL')
-      .select('MAX(session.date)', 'maxDate')
+      .select("TO_CHAR(MAX(session.date), 'YYYY-MM-DD')", 'maxDate') // chuỗi YYYY-MM-DD: so sánh được với effectiveFrom/To
       .getRawOne();
     return result?.maxDate || null;
   }
