@@ -98,6 +98,59 @@ describe('Payments application use cases', () => {
     expect(persistence.paymentLogs[0].event).toBe('transfer_claimed');
   });
 
+  it('thông báo cho mọi admin khi phụ huynh bấm "Tôi đã chuyển khoản", link mở đúng đợt thu đã lọc', async () => {
+    const { persistence, config } = createContext();
+    persistence.adminUserIds = ['admin-1', 'admin-2'];
+    persistence.bills.set('bill-1', {
+      ...persistence.bills.get('bill-1')!,
+      periodId: 'period-6',
+    });
+
+    await new ClaimTuitionTransferUseCase(persistence, config).execute({
+      billId: 'bill-1',
+      studentUserId: 'student-user',
+    });
+
+    const adminNotifications = persistence.notifications.filter(
+      (n) => n.type === 'tuition_transfer_claimed',
+    );
+    expect(adminNotifications.map((n) => n.userId)).toEqual(['admin-1', 'admin-2']);
+    const [first] = adminNotifications;
+    expect(first.priority).toBe('urgent');
+    expect(first.title).toBe('Phụ huynh báo đã nộp học phí');
+    expect(first.message).toContain('Nguyễn Trần Trúc Lâm');
+    expect(first.message).toContain('1.250.000 đ');
+    expect(first.message).toContain('EDUCARE2606000001');
+    const link = new URL(`http://x${first.linkPath as string}`);
+    expect(link.pathname).toBe('/admin/accounting');
+    expect(link.searchParams.get('tab')).toBe('periods');
+    expect(link.searchParams.get('periodId')).toBe('period-6');
+    expect(link.searchParams.get('paymentFilter')).toBe('claimed');
+    expect(link.searchParams.get('search')).toBe('Nguyễn Trần Trúc Lâm');
+    expect(first.metadata).toMatchObject({ billId: 'bill-1', periodId: 'period-6', amount: 1250000 });
+  });
+
+  it('không gửi thông báo admin khi hóa đơn đã thanh toán, và không lỗi khi chưa có admin', async () => {
+    const { persistence, config } = createContext();
+    persistence.adminUserIds = ['admin-1'];
+    persistence.bills.set('bill-1', { ...persistence.bills.get('bill-1')!, status: 'Paid' });
+    await new ClaimTuitionTransferUseCase(persistence, config).execute({
+      billId: 'bill-1',
+      studentUserId: 'student-user',
+    });
+    expect(persistence.notifications).toHaveLength(0);
+
+    persistence.adminUserIds = [];
+    persistence.bills.set('bill-1', { ...persistence.bills.get('bill-1')!, status: 'Unpaid' });
+    persistence.requests.clear();
+    const result = await new ClaimTuitionTransferUseCase(persistence, config).execute({
+      billId: 'bill-1',
+      studentUserId: 'student-user',
+    });
+    expect(result.status).toBe('processing');
+    expect(persistence.notifications).toHaveLength(0);
+  });
+
   it('auto-creates a payment request with static QR config when student claims transfer without prior admin QR creation', async () => {
     const { persistence, config } = createContext();
     persistence.bills.set('bill-no-qr', {
@@ -234,5 +287,10 @@ class InMemoryPaymentPersistence
 
   async saveNotification(input: Record<string, unknown>) {
     this.notifications.push(input);
+  }
+
+  adminUserIds: string[] = [];
+  async listActiveAdminUserIds() {
+    return [...this.adminUserIds];
   }
 }

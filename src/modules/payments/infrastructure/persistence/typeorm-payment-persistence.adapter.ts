@@ -5,6 +5,8 @@ import { NotificationOrmEntity } from '../../../../infrastructure/persistence/ty
 import { StudentMonthlyBillOrmEntity } from '../../../../infrastructure/persistence/typeorm/entities/student-monthly-bill.orm-entity';
 import { TuitionPaymentLogOrmEntity } from '../../../../infrastructure/persistence/typeorm/entities/tuition-payment-log.orm-entity';
 import { TuitionPaymentRequestOrmEntity } from '../../../../infrastructure/persistence/typeorm/entities/tuition-payment-request.orm-entity';
+import { UserOrmEntity } from '../../../../infrastructure/persistence/typeorm/entities/user.orm-entity';
+import { Role } from '../../../../domain/value-objects/role.enum';
 import {
   PaymentPersistencePort,
   PaymentTransactionContext,
@@ -69,6 +71,7 @@ class TypeOrmPaymentTransactionContext implements PaymentTransactionContext {
       receiptCode: entity.receiptCode,
       studentUserId: entity.student?.userId ?? null,
       periodName: entity.period?.name ?? null,
+      periodId: entity.periodId ?? null,
       studentName: entity.student
         ? `${entity.student.lastName || ''} ${entity.student.firstName || ''}`.trim()
         : null,
@@ -143,6 +146,18 @@ class TypeOrmPaymentTransactionContext implements PaymentTransactionContext {
         readAt: null,
       }),
     );
+  }
+
+  async listActiveAdminUserIds(): Promise<string[]> {
+    const admins = await this.manager
+      .getRepository(UserOrmEntity)
+      .createQueryBuilder('user')
+      .innerJoin('user.role', 'role')
+      .select('user.id', 'id')
+      .where('role.name = :role', { role: Role.ADMIN })
+      .andWhere('user.isActive = true')
+      .getRawMany<{ id: string }>();
+    return admins.map((admin) => admin.id);
   }
 }
 

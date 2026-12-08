@@ -16,6 +16,7 @@ export interface TuitionBill {
   receiptCode?: string | null;
   studentUserId: string | null;
   periodName: string | null;
+  periodId?: string | null;
   studentName?: string | null;
 }
 
@@ -39,6 +40,8 @@ export interface PaymentTransactionContext {
     priority?: 'normal' | 'important' | 'urgent';
     metadata?: Record<string, unknown>;
   }): Promise<void>;
+  /** user id của mọi tài khoản ADMIN đang hoạt động (ban quản lý / kế toán). */
+  listActiveAdminUserIds(): Promise<string[]>;
 }
 
 export abstract class PaymentPersistencePort {
