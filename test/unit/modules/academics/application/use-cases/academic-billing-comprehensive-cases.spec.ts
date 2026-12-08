@@ -6,6 +6,8 @@ import { ClassController } from '../../../../../../src/presentation/controllers/
 import { SessionStatus } from '../../../../../../src/domain/value-objects/session-status.enum';
 import { StudentAttendanceOrmEntity } from '../../../../../../src/infrastructure/persistence/typeorm/entities/student-attendance.orm-entity';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 describe('Comprehensive Academic & Billing System Test Suite', () => {
 
   // ════════════════════════════════════════════════════════════════════════════
@@ -425,7 +427,7 @@ describe('Comprehensive Academic & Billing System Test Suite', () => {
       await expect(
         ctrl.overrideAttendance('sess-billed-1', {
           attendance: [{ studentId: 'stud-1', isPresent: false }],
-        }),
+        }, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -449,7 +451,7 @@ describe('Comprehensive Academic & Billing System Test Suite', () => {
       const { ctrl } = makeController(billedAttendance);
 
       await expect(
-        ctrl.updateSession('sess-billed-1', { startTime: '09:00', endTime: '11:00' }),
+        ctrl.updateSession('sess-billed-1', { startTime: '09:00', endTime: '11:00' }, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
   });
@@ -528,7 +530,7 @@ describe('Comprehensive Academic & Billing System Test Suite', () => {
       const { ctrl, deleteQB } = makeGenController();
       const generateSpy = jest.spyOn(ctrl as any, 'generateSessions').mockResolvedValue(undefined);
 
-      await ctrl.generateSessionsEndpoint('class-gen-1', 'true');
+      await ctrl.generateSessionsEndpoint('class-gen-1', 'true', undefined, undefined, __adminReq);
 
       // Verify delete criteria used class.startDate ('2026-06-01')
       expect(deleteQB.andWhere).toHaveBeenCalledWith(
@@ -544,7 +546,7 @@ describe('Comprehensive Academic & Billing System Test Suite', () => {
 
       const todayStr = new Date().toISOString().split('T')[0];
 
-      await ctrl.generateSessionsEndpoint('class-gen-1', 'false');
+      await ctrl.generateSessionsEndpoint('class-gen-1', 'false', undefined, undefined, __adminReq);
 
       // Verify delete criteria used todayStr
       expect(deleteQB.andWhere).toHaveBeenCalledWith(

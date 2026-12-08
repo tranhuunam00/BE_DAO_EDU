@@ -4,6 +4,8 @@ import { ClassController } from '../../../../src/presentation/controllers/class.
 import { ProcessRawLogUseCase } from '../../../../src/modules/timekeeping/application/use-cases/process-raw-log.use-case';
 import { SessionStatus } from '../../../../src/domain/value-objects/session-status.enum';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 describe('Attendance Bill Edge Cases & Impact Scenarios (TDD Spec)', () => {
   const createMockQueryBuilder = (getManyResult: any[] = []) => ({
     where: jest.fn().mockReturnThis(),
@@ -163,7 +165,7 @@ describe('Attendance Bill Edge Cases & Impact Scenarios (TDD Spec)', () => {
         startTime: '08:30',
         endTime: '10:30',
         room: 'Room 302',
-      } as any);
+      } as any, __adminReq);
 
       // Verify subquery NOT EXISTS bill_id IS NOT NULL was applied
       const fnArg = qb.andWhere.mock.calls.find((call: any[]) => typeof call[0] === 'function');
@@ -243,7 +245,7 @@ describe('Attendance Bill Edge Cases & Impact Scenarios (TDD Spec)', () => {
         {} as any,
       );
 
-      const result = await controller.startAttendance('session-normal');
+      const result = await controller.startAttendance(__adminReq, 'session-normal');
 
       expect(result).toBeDefined();
       expect(sessionRepo.save).toHaveBeenCalled();

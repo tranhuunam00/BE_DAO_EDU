@@ -3,6 +3,8 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ClassController } from '../../../../src/presentation/controllers/class.controller';
 import { AcademicError } from '../../../../src/modules/academics/domain/errors/academic.error';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 describe('ClassController enrollment and schedule edge cases', () => {
   const createQueryBuilder = (result: any[] = []) => ({
     where: jest.fn().mockReturnThis(),
@@ -169,7 +171,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
     });
 
     await expect(
-      controller.update('class-1', { schedules } as any),
+      controller.update('class-1', { schedules } as any, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repos.scheduleRepo.delete).not.toHaveBeenCalled();
   });
@@ -189,7 +191,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
       .spyOn(controller as any, 'regenerateFutureSessions')
       .mockResolvedValue(undefined);
 
-    await controller.update('class-1', { status: 'Active' });
+    await controller.update('class-1', { status: 'Active' }, __adminReq);
 
     expect(regenerate).toHaveBeenCalledWith('class-1');
   });
@@ -230,7 +232,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
       { weekday: 'Tue', startTime: '09:00', endTime: '10:30' },
     ];
 
-    await controller.update('class-1', { schedules });
+    await controller.update('class-1', { schedules }, __adminReq);
 
     expect(repos.scheduleRepo.delete).toHaveBeenCalledWith({
       classId: 'class-1',
@@ -324,7 +326,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
     );
 
     await expect(
-      controller.addStudent('class-1', { studentId: 'student-1' }),
+      controller.addStudent('class-1', { studentId: 'student-1' }, __adminReq),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -335,7 +337,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
     );
 
     await expect(
-      controller.addStudent('class-1', { studentId: 'student-1' }),
+      controller.addStudent('class-1', { studentId: 'student-1' }, __adminReq),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -354,7 +356,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
 
     const result = await controller.addStudent('class-1', {
       studentId: 'student-1',
-    });
+    }, __adminReq);
 
     expect(result).toBe(enrollment);
     expect(academics.enrollStudent.execute).toHaveBeenCalledTimes(1);
@@ -367,7 +369,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
     );
 
     await expect(
-      controller.addStudent('class-1', { studentId: 'student-1' }),
+      controller.addStudent('class-1', { studentId: 'student-1' }, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -387,7 +389,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
 
     const result = await controller.addStudent('class-1', {
       studentId: 'student-1',
-    });
+    }, __adminReq);
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -415,7 +417,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
 
     const result = await controller.addStudent('class-1', {
       studentId: 'student-1',
-    });
+    }, __adminReq);
 
     expect(result.status).toBe('Active');
     expect(result.reactivated).toBe(true);
@@ -423,7 +425,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
 
   it('delegates removal to the transactional use case', async () => {
     const { controller, academics } = createController();
-    await controller.removeStudent('class-1', 'student-1');
+    await controller.removeStudent('class-1', 'student-1', undefined, undefined, __adminReq);
 
     expect(academics.removeStudent.execute).toHaveBeenCalledWith(
       'class-1',
@@ -444,7 +446,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
     });
 
     await expect(
-      controller.updateSession('session-1', { roomId: 'room-2' }),
+      controller.updateSession('session-1', { roomId: 'room-2' }, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repos.sessionRepo.save).not.toHaveBeenCalled();
   });
@@ -464,7 +466,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
       controller.updateSession('session-1', {
         startTime: '10:00',
         endTime: '09:00',
-      }),
+      }, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -494,7 +496,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
       roomId: 'room-2',
       teacherId: 'teacher-2',
       status: 'Rescheduled',
-    });
+    }, __adminReq);
 
     expect(repos.sessionRepo.save).toHaveBeenCalledTimes(2);
     expect(futureSessions[1]).toEqual(
@@ -523,7 +525,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
       controller.updateSession('session-1', {
         scope: 'all-future',
         date: '2026-06-20',
-      }),
+      }, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -552,7 +554,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
         assistantId: 'teacher-2',
       };
 
-      const result = await controller.createAdhocSession('class-1', dto);
+      const result = await controller.createAdhocSession('class-1', dto, __adminReq);
       expect(result.id).toBe('session-1');
       expect(academics.checkSession.execute).toHaveBeenCalled();
       expect(academics.createAdhocSession.execute).toHaveBeenCalledWith(
@@ -577,7 +579,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
         assistantId: 'teacher-1',
       };
 
-      await expect(controller.createAdhocSession('class-1', dto)).rejects.toThrow(
+      await expect(controller.createAdhocSession('class-1', dto, __adminReq)).rejects.toThrow(
         'Giáo viên đứng lớp và Trợ giảng không được là cùng một người.'
       );
     });
@@ -607,7 +609,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
         assistantId: 'teacher-2',
       };
 
-      await controller.createAdhocSession('class-1', dto);
+      await controller.createAdhocSession('class-1', dto, __adminReq);
 
       expect(academics.checkSession.execute).toHaveBeenNthCalledWith(
         1,
@@ -638,7 +640,7 @@ describe('ClassController enrollment and schedule edge cases', () => {
       academics.removeStudent.execute.mockResolvedValue(undefined);
 
       const startTime = performance.now();
-      const res = await controller.removeStudent('class-1', 'student-1');
+      const res = await controller.removeStudent('class-1', 'student-1', undefined, undefined, __adminReq);
       const duration = performance.now() - startTime;
 
       expect(res.message).toBe('Học sinh đã được chuyển sang trạng thái Dropped');
@@ -707,7 +709,7 @@ describe('ClassController.overrideAttendance', () => {
     });
 
     await expect(
-      controller.overrideAttendance('session-1', attendancePayload),
+      controller.overrideAttendance('session-1', attendancePayload, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -724,7 +726,7 @@ describe('ClassController.overrideAttendance', () => {
     ]);
 
     await expect(
-      controller.overrideAttendance('session-1', attendancePayload),
+      controller.overrideAttendance('session-1', attendancePayload, __adminReq),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -743,7 +745,7 @@ describe('ClassController.overrideAttendance', () => {
       .mockResolvedValueOnce({ id: 'att-1', studentId: 'student-1', billId: null, isPresent: false })
       .mockResolvedValueOnce({ id: 'att-2', studentId: 'student-2', billId: null, isPresent: true });
 
-    const result = await controller.overrideAttendance('session-1', attendancePayload);
+    const result = await controller.overrideAttendance('session-1', attendancePayload, __adminReq);
 
     expect(result).toEqual({ message: expect.stringContaining('thành công') });
     // Should save each changed record
@@ -769,7 +771,7 @@ describe('ClassController.overrideAttendance', () => {
 
     await controller.overrideAttendance('session-1', {
       attendance: [{ studentId: 'student-new', isPresent: true }],
-    });
+    }, __adminReq);
 
     expect(repos.attendanceRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -836,7 +838,7 @@ describe('ClassController.overrideAttendance', () => {
       repos.sessionRepo.findOneOrFail.mockResolvedValue(session);
 
       await expect(
-        controller.updateSession('session-1', { assistantId: 'teacher-same' }),
+        controller.updateSession('session-1', { assistantId: 'teacher-same' }, __adminReq),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -897,9 +899,9 @@ describe('ClassController.overrideAttendance', () => {
       repos.sessionRepo.delete = jest.fn().mockResolvedValue({ affected: 1 });
       repos.attendanceRepo.delete = jest.fn().mockResolvedValue({ affected: 5 });
 
-      const result = await controller.deleteSession('session-1');
+      const result = await controller.deleteSession('session-1', __adminReq);
 
-      expect(repos.sessionRepo.findOne).toHaveBeenCalledWith({ where: { id: 'session-1' } });
+      expect(repos.sessionRepo.findOne).toHaveBeenCalledWith({ where: { id: 'session-1' }, relations: { classEntity: true } });
       expect(repos.attendanceRepo.delete).toHaveBeenCalledWith({ classSessionId: 'session-1' });
       expect(repos.sessionRepo.delete).toHaveBeenCalledWith({ id: 'session-1' });
       expect(result).toEqual({ message: 'Đã xóa buổi học thành công' });
@@ -909,7 +911,7 @@ describe('ClassController.overrideAttendance', () => {
       const { controller, repos } = createController();
       repos.sessionRepo.findOne = jest.fn().mockResolvedValue(null);
 
-      await expect(controller.deleteSession('non-existent')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.deleteSession('non-existent', __adminReq)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('should throw ConflictException if session is not in Scheduled status', async () => {
@@ -920,7 +922,7 @@ describe('ClassController.overrideAttendance', () => {
         attendanceLocked: false,
       });
 
-      await expect(controller.deleteSession('session-1')).rejects.toBeInstanceOf(ConflictException);
+      await expect(controller.deleteSession('session-1', __adminReq)).rejects.toBeInstanceOf(ConflictException);
     });
 
     it('should throw ConflictException if session is locked', async () => {
@@ -931,7 +933,7 @@ describe('ClassController.overrideAttendance', () => {
         attendanceLocked: true,
       });
 
-      await expect(controller.deleteSession('session-1')).rejects.toBeInstanceOf(ConflictException);
+      await expect(controller.deleteSession('session-1', __adminReq)).rejects.toBeInstanceOf(ConflictException);
     });
 
     it('should run deleteSession within SLA performance time limits (< 10ms for 100 iterations)', async () => {
@@ -946,7 +948,7 @@ describe('ClassController.overrideAttendance', () => {
 
       const start = performance.now();
       for (let i = 0; i < 100; i++) {
-        await controller.deleteSession('session-1');
+        await controller.deleteSession('session-1', __adminReq);
       }
       const duration = performance.now() - start;
       const avgDuration = duration / 100;

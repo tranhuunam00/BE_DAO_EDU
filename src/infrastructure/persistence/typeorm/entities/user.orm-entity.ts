@@ -9,7 +9,9 @@ export class UserOrmEntity {
   @Column({ type: 'varchar', unique: true })
   email!: string;
 
-  @Column({ type: 'varchar', name: 'password_hash' })
+  // select: false: không bao giờ tự động có mặt khi load user/relation user (vd: danh sách học sinh của lớp).
+  // Chỉ TypeOrmUserRepository chọn tường minh khi cần xác thực.
+  @Column({ type: 'varchar', name: 'password_hash', select: false })
   passwordHash!: string;
 
   @Column({ type: 'varchar' })
@@ -18,7 +20,7 @@ export class UserOrmEntity {
   @Column({ type: 'boolean', name: 'is_active', default: true })
   isActive!: boolean;
 
-  @Column({ type: 'varchar', name: 'refresh_token_hash', nullable: true })
+  @Column({ type: 'varchar', name: 'refresh_token_hash', nullable: true, select: false })
   refreshTokenHash!: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

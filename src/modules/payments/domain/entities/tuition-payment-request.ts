@@ -104,54 +104,6 @@ export class TuitionPaymentRequest {
     this.props.claimedAt = now;
   }
 
-  reconcile(transactionTime: Date) {
-    if (this.status === 'reconciled') {
-      throw new PaymentError(
-        'PAYMENT_ALREADY_RECONCILED',
-        'Yêu cầu thanh toán đã được đối soát bằng giao dịch khác',
-      );
-    }
-    this.props.status = 'reconciled';
-    this.props.reconciledAt = transactionTime;
-  }
-
-  matchesTransaction(input: {
-    accountNumber: string;
-    amount: number;
-    transType: 'D' | 'C';
-    orderId: string;
-    content: string;
-  }) {
-    if (input.transType !== 'C') {
-      throw new PaymentError(
-        'INVALID_TRANSACTION_TYPE',
-        'Giao dịch không phải giao dịch ghi có',
-      );
-    }
-    if (
-      input.accountNumber.replace(/\s/g, '') !==
-      this.accountNumber.replace(/\s/g, '')
-    ) {
-      throw new PaymentError(
-        'BANK_ACCOUNT_MISMATCH',
-        'Tài khoản nhận tiền không khớp',
-      );
-    }
-    if (!this.paymentAmount.equals(Money.vnd(input.amount))) {
-      throw new PaymentError('AMOUNT_MISMATCH', 'Số tiền giao dịch không khớp');
-    }
-    const referenceMatches =
-      input.orderId === this.id ||
-      input.orderId === this.billId ||
-      input.content.toUpperCase().includes(this.transferContent.toUpperCase());
-    if (!referenceMatches) {
-      throw new PaymentError(
-        'PAYMENT_REFERENCE_MISMATCH',
-        'Mã đơn hàng hoặc nội dung chuyển khoản không khớp',
-      );
-    }
-  }
-
   toPrimitives(): TuitionPaymentRequestProps {
     return { ...this.props, amount: this.amount };
   }

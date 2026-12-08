@@ -158,6 +158,7 @@ export class ClassController {
   ) { }
 
   @Get()
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Lấy danh sách Lớp học' })
   async findAll(
     @Request() req?: any,
@@ -263,6 +264,7 @@ export class ClassController {
   }
 
   @Get(':id')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Lấy chi tiết Lớp học' })
   async findOne(@Request() req: any, @Param('id') id?: string) {
     const classId = typeof req === 'string' ? req : id!;
@@ -328,6 +330,7 @@ export class ClassController {
   }
 
   @Post()
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Tạo Lớp học mới' })
   async create(@Body() dto: CreateClassDto) {
     validateSchedules(dto.schedules ?? []);
@@ -437,8 +440,10 @@ export class ClassController {
   }
 
   @Put(':id')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Cập nhật Lớp học' })
-  async update(@Param('id') id: string, @Body() dto: UpdateClassDto) {
+  async update(@Param('id') id: string, @Body() dto: UpdateClassDto, @Request() req: any) {
+    await this.assertCanManageClass(req, id);
     const classEntity = await this.classRepo.findOneOrFail({ where: { id } });
     const previousStatus = classEntity.status;
 
@@ -615,11 +620,14 @@ export class ClassController {
   // ========= Class Students =========
 
   @Post(':id/students')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Thêm Học sinh vào Lớp' })
   async addStudent(
     @Param('id') classId: string,
     @Body() body: { studentId?: string; studentIds?: string[] },
+    @Request() req: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     if (body.studentIds) {
       const results = [];
       for (const studentId of body.studentIds) {
@@ -643,13 +651,16 @@ export class ClassController {
   }
 
   @Delete(':id/students/:studentId')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Kick Học sinh khỏi Lớp (Dropped)' })
   async removeStudent(
     @Param('id') classId: string,
     @Param('studentId') studentId: string,
     @Query('droppedDate') droppedDateQuery?: string,
     @Body() body?: { droppedDate?: string },
+    @Request() req?: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     const effectiveDate = body?.droppedDate || droppedDateQuery;
     await this.runAcademic(() =>
       this.removeStudentUseCase.execute(classId, studentId, effectiveDate),
@@ -662,12 +673,15 @@ export class ClassController {
   }
 
   @Put(':id/students/:studentId/joined-date')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Chỉnh sửa ngày tham gia lớp của học sinh và đồng bộ điểm danh' })
   async updateStudentJoinedDate(
     @Param('id') classId: string,
     @Param('studentId') studentId: string,
-    @Body() body: { joinedDate: string }
+    @Body() body: { joinedDate: string },
+    @Request() req: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     if (!body?.joinedDate) {
       throw new BadRequestException('joinedDate is required');
     }
@@ -680,11 +694,14 @@ export class ClassController {
   }
 
   @Put(':id/students/joined-date')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Cập nhật ngày tham gia lớp cho toàn bộ học sinh và đồng bộ điểm danh' })
   async updateAllStudentsJoinedDate(
     @Param('id') classId: string,
-    @Body() body: { joinedDate: string }
+    @Body() body: { joinedDate: string },
+    @Request() req: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     if (!body?.joinedDate) {
       throw new BadRequestException('joinedDate is required');
     }
@@ -702,8 +719,10 @@ export class ClassController {
   async updateStudentDroppedDate(
     @Param('id') classId: string,
     @Param('studentId') studentId: string,
-    @Body() body: { droppedDate: string }
+    @Body() body: { droppedDate: string },
+    @Request() req: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     if (!body?.droppedDate) {
       throw new BadRequestException('droppedDate is required');
     }
@@ -718,12 +737,15 @@ export class ClassController {
   // ========= Sessions =========
 
   @Get(':id/sessions')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Lấy danh sách buổi học của Lớp' })
   async getSessions(
     @Param('id') classId: string,
     @Query('month') month?: string,
     @Query('year') year?: string,
+    @Request() req?: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(classId)) {
       return [];
     }
@@ -809,7 +831,9 @@ export class ClassController {
   async createAdhocSession(
     @Param('id') classId: string,
     @Body() body: CreateAdhocSessionDto,
+    @Request() req: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     await this.classRepo.findOneOrFail({ where: { id: classId } });
 
     const checkTeacher = body.teacherId;
@@ -866,13 +890,16 @@ export class ClassController {
   }
 
   @Post(':id/generate-sessions')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Sinh danh sách buổi học từ lịch cố định' })
   async generateSessionsEndpoint(
     @Param('id') classId: string,
     @Query('fromStartDate') fromStartDateQuery?: string,
     @Body() dto?: GenerateSessionsDto,
     @Query('fromDate') queryFromDate?: string,
+    @Request() req?: any,
   ) {
+    await this.assertCanManageClass(req, classId);
     const classEntity = await this.classRepo.findOneOrFail({ where: { id: classId } });
     if (classEntity.status !== 'Active') {
       throw new ConflictException(
@@ -909,8 +936,10 @@ export class ClassController {
   }
 
   @Get('sessions/:sessionId/attendance')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Lấy danh sách điểm danh của buổi học' })
-  async getSessionAttendance(@Param('sessionId') sessionId: string) {
+  async getSessionAttendance(@Param('sessionId') sessionId: string, @Request() req: any) {
+    await this.assertCanAccessSession(req, sessionId);
     const attendance = await this.attendanceRepo.find({
       where: { classSessionId: sessionId },
       relations: { student: true },
@@ -922,13 +951,16 @@ export class ClassController {
   @Delete('sessions/:sessionId')
   @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Xóa một buổi học chưa diễn ra' })
-  async deleteSession(@Param('sessionId') sessionId: string) {
+  async deleteSession(@Param('sessionId') sessionId: string, @Request() req: any) {
     const session = await this.sessionRepo.findOne({
       where: { id: sessionId },
+      relations: { classEntity: true },
     });
     if (!session) {
       throw new NotFoundException('Không tìm thấy thông tin buổi học.');
     }
+    // Chỉ thêm kiểm tra NGƯỜI được xóa (admin / giáo viên phụ trách). Quy tắc buổi nào được xóa giữ nguyên ở AttendanceDeletionGuard.
+    await this.validateAttendancePermission(session, req);
 
     const attendances = await this.attendanceRepo.find({
       where: { classSessionId: sessionId },
@@ -1116,9 +1148,11 @@ export class ClassController {
   @ApiOperation({ summary: '[Admin/Teacher] Sửa điểm danh đã chốt - chỉ với buổi chưa tính tiền' })
   async overrideAttendance(
     @Param('sessionId') sessionId: string,
-    @Body() body: { attendance: { studentId: string; isPresent: boolean; reason?: string; note?: string; evaluationScore?: string | null; evaluationComment?: string | null }[] }
+    @Body() body: { attendance: { studentId: string; isPresent: boolean; reason?: string; note?: string; evaluationScore?: string | null; evaluationComment?: string | null }[] },
+    @Request() req?: any,
   ) {
-    const session = await this.sessionRepo.findOneOrFail({ where: { id: sessionId } });
+    const session = await this.sessionRepo.findOneOrFail({ where: { id: sessionId }, relations: { classEntity: true } });
+    await this.validateAttendancePermission(session, req);
     if (!session.attendanceLocked) {
       throw new ConflictException('Buổi học này chưa được chốt. Hãy sử dụng endpoint điểm danh thông thường.');
     }
@@ -1343,6 +1377,7 @@ export class ClassController {
   }
 
   @Put('sessions/:sessionId')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Cập nhật một buổi học cụ thể (đổi lịch, đổi phòng, đổi giáo viên, trợ giảng)' })
   async updateSession(
     @Param('sessionId') sessionId: string,
@@ -1388,8 +1423,11 @@ export class ClassController {
     }
 
     // Validate permission: only admin or the main teacher of the class is allowed to update class session.
-    const userRole = req?.user?.role?.toUpperCase() || 'ADMIN';
-    if (userRole !== 'ADMIN' && req?.user) {
+    const userRole = req?.user?.role?.toUpperCase();
+    if (!userRole) {
+      throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này.');
+    }
+    if (userRole !== 'ADMIN') {
       const teacher = await this.teacherRepo.findOne({
         where: { userId: req.user.sub },
       });
@@ -1900,11 +1938,53 @@ export class ClassController {
     }
   }
 
+  /**
+   * Admin: luôn được. Giáo viên: chỉ với lớp mình là GV chính / trợ giảng / có dạy ít nhất một buổi.
+   * Vai trò khác: từ chối.
+   */
+  private async assertCanManageClass(req: any, classId: string) {
+    const role = req?.user?.role?.toUpperCase();
+    if (role === 'ADMIN') return;
+    if (role !== 'TEACHER') {
+      throw new ForbiddenException('Bạn không có quyền thao tác trên lớp học này.');
+    }
+    const teacher = await this.teacherRepo.findOne({ where: { userId: req.user.sub } });
+    if (!teacher) {
+      throw new ForbiddenException('Không tìm thấy thông tin giáo viên.');
+    }
+    const classEntity = await this.classRepo.findOne({ where: { id: classId } });
+    if (!classEntity) {
+      throw new NotFoundException(`Không tìm thấy lớp học với mã: ${classId}`);
+    }
+    if (classEntity.mainTeacherId === teacher.id || classEntity.assistantId === teacher.id) return;
+    const sessionCount = await this.sessionRepo.count({
+      where: [
+        { classId, teacherId: teacher.id },
+        { classId, assistantId: teacher.id },
+      ],
+    });
+    if (sessionCount === 0) {
+      throw new ForbiddenException('Bạn không có quyền thao tác trên lớp học này.');
+    }
+  }
+
+  private async assertCanAccessSession(req: any, sessionId: string) {
+    const session = await this.sessionRepo.findOne({
+      where: { id: sessionId },
+      relations: { classEntity: true },
+    });
+    if (!session) {
+      throw new NotFoundException('Không tìm thấy thông tin buổi học.');
+    }
+    await this.validateAttendancePermission(session, req);
+  }
+
   private async validateAttendancePermission(
     session: ClassSessionOrmEntity,
     req: any,
   ) {
-    const userRole = req?.user?.role?.toUpperCase() || 'ADMIN';
+    // Fail-closed: thiếu role (vd: token không hợp lệ) thì từ chối, không mặc định là ADMIN.
+    const userRole = req?.user?.role?.toUpperCase();
     if (userRole === 'ADMIN') {
       return; // Admin always allowed
     }

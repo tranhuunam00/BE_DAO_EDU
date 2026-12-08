@@ -20,6 +20,8 @@ import { SessionStatus } from '../../../../src/domain/value-objects/session-stat
 import { ClassSessionOrmEntity } from '../../../../src/infrastructure/persistence/typeorm/entities/class-session.orm-entity';
 import { StudentAttendanceOrmEntity } from '../../../../src/infrastructure/persistence/typeorm/entities/student-attendance.orm-entity';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 // ─── Shared helpers ────────────────────────────────────────────────────────────
 
 /** Returns today's date string YYYY-MM-DD */
@@ -235,7 +237,7 @@ describe('ClassController — Session Generation Rules', () => {
         makeActiveClass({ status: 'Archived' }),
       );
 
-      await expect(ctrl.generateSessionsEndpoint('class-1'))
+      await expect(ctrl.generateSessionsEndpoint('class-1', undefined, undefined, undefined, __adminReq))
         .rejects.toThrow(ConflictException);
     });
 
@@ -244,7 +246,7 @@ describe('ClassController — Session Generation Rules', () => {
       repos.classRepo.findOneOrFail.mockResolvedValue(makeActiveClass());
       repos.scheduleRepo.find.mockResolvedValue([]);
 
-      await expect(ctrl.generateSessionsEndpoint('class-1'))
+      await expect(ctrl.generateSessionsEndpoint('class-1', undefined, undefined, undefined, __adminReq))
         .rejects.toThrow(ConflictException);
     });
 
@@ -253,7 +255,7 @@ describe('ClassController — Session Generation Rules', () => {
       repos.classRepo.findOneOrFail.mockResolvedValue(makeActiveClass({ startDate: null }));
       repos.scheduleRepo.find.mockResolvedValue([scheduleForDate(tomorrow)]);
 
-      await expect(ctrl.generateSessionsEndpoint('class-1'))
+      await expect(ctrl.generateSessionsEndpoint('class-1', undefined, undefined, undefined, __adminReq))
         .rejects.toThrow(ConflictException);
     });
   });

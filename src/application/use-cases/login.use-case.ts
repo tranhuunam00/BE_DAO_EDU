@@ -4,6 +4,17 @@ import * as bcrypt from 'bcryptjs';
 import { IUserRepository } from '../../domain/repositories/user-repository.interface';
 import { LoginDto } from '../dtos/auth.dto';
 import { User } from '../../domain/entities/user.entity';
+import {
+  ACCESS_TOKEN_TTL,
+  REFRESH_TOKEN_TTL,
+  buildAccessPayload,
+  buildRefreshPayload,
+  hashRefreshToken,
+} from '../../infrastructure/security/auth-tokens';
+
+const INVALID_CREDENTIALS = 'Email hoặc mật khẩu không chính xác';
+// Hash giả để thời gian phản hồi khi email không tồn tại ≈ khi sai mật khẩu (chống dò tài khoản).
+const DUMMY_HASH = bcrypt.hashSync(`dummy-${Date.now()}-${Math.random()}`, 10);
 
 @Injectable()
 export class LoginUseCase {
@@ -14,28 +25,18 @@ export class LoginUseCase {
 
   async execute(dto: LoginDto): Promise<{ accessToken: string; refreshToken: string; user: User }> {
     const user = await this.userRepository.findByEmail(dto.email);
-    if (!user) {
-      throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
+    const isMatch = await bcrypt.compare(dto.password, user?.passwordHash || DUMMY_HASH);
+    if (!user || !isMatch) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+    if (!user.isActive) {
+      throw new UnauthorizedException('Tài khoản đã bị vô hiệu hóa');
     }
 
-    const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!isMatch) {
-      throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
-    }
+    const accessToken = this.jwtService.sign(buildAccessPayload(user), { expiresIn: ACCESS_TOKEN_TTL });
+    const refreshToken = this.jwtService.sign(buildRefreshPayload(user.id), { expiresIn: REFRESH_TOKEN_TTL });
 
-    // Prepare JWT Payload with user role
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-    };
-
-    const accessToken = this.jwtService.sign(payload, { expiresIn: '15m' });
-    const refreshToken = this.jwtService.sign({ sub: user.id }, { expiresIn: '7d' });
-
-    // Băm và lưu refresh token
-    const salt = await bcrypt.genSalt(10);
-    user.refreshTokenHash = await bcrypt.hash(refreshToken, salt);
+    user.refreshTokenHash = hashRefreshToken(refreshToken);
     await this.userRepository.save(user);
 
     // Remove passwordHash and refreshTokenHash from return object but preserve class methods

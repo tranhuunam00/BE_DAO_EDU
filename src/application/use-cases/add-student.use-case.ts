@@ -58,7 +58,7 @@ export class AddStudentUseCase {
       const savedUser = await this.userRepository.save(user);
       createdUserId = savedUser.id;
       console.log(
-        `[Auto-Account] Đã tự động sinh tài khoản học sinh: username=${username}, password=123456`,
+        `[Auto-Account] Đã tự động sinh tài khoản học sinh: userId=${createdUserId}`,
       );
     }
 

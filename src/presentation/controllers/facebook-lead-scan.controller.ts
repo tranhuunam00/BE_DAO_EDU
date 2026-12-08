@@ -11,6 +11,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import {
   ListFacebookLeadScansDto,
   SubmitFacebookLeadScanDto,
@@ -106,10 +107,20 @@ export class FacebookLeadScanController {
     }
   }
 
+  /**
+   * Fail-closed: server chưa cấu hình SCANNER_SYNC_TOKEN thì từ chối luôn.
+   * Trước đây thiếu biến này đồng nghĩa với bỏ qua xác thực: ai cũng đẩy được dữ liệu
+   * (và kích hoạt AI tốn phí) hoặc đọc danh sách bài đã quét.
+   */
   private assertScannerToken(scannerToken?: string) {
-    const expectedToken = process.env.SCANNER_SYNC_TOKEN;
-    if (!expectedToken) return;
-    if (scannerToken === expectedToken) return;
-    throw new UnauthorizedException('Scanner token khong hop le.');
+    const expectedToken = process.env.SCANNER_SYNC_TOKEN?.trim();
+    if (!expectedToken || !scannerToken) {
+      throw new UnauthorizedException('Scanner token khong hop le.');
+    }
+    const a = Buffer.from(scannerToken);
+    const b = Buffer.from(expectedToken);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new UnauthorizedException('Scanner token khong hop le.');
+    }
   }
 }

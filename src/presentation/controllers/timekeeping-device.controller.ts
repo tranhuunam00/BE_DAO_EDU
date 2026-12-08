@@ -1,4 +1,10 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, HttpStatus, HttpCode, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, HttpStatus, HttpCode, NotFoundException, BadRequestException, UseGuards, ParseUUIDPipe } from '@nestjs/common';
+import { Type } from 'class-transformer';
+import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { JwtAuthGuard } from '../../infrastructure/security/jwt-auth.guard';
+import { RolesGuard } from '../../infrastructure/security/roles.guard';
+import { Roles } from '../../infrastructure/security/roles.decorator';
+import { Role } from '../../domain/value-objects/role.enum';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TimekeepingDeviceOrmEntity } from '../../infrastructure/persistence/typeorm/entities/timekeeping-device.orm-entity';
@@ -10,7 +16,60 @@ import { SyncDeviceTimeUseCase } from '../../modules/timekeeping/application/use
 import { ReconcileTimekeepingLogsUseCase } from '../../modules/timekeeping/application/use-cases/reconcile-timekeeping-logs.use-case';
 import { MinioService } from '../../infrastructure/storage/minio.service';
 
+// IPv4 hoặc hostname (không cho ký tự đặc biệt để tránh chèn XML vào cấu hình thiết bị).
+const HOST_PATTERN = /^[A-Za-z0-9.-]{1,253}$/;
+
+export class CreateTimekeepingDeviceDto {
+  @IsString() @IsNotEmpty() @MaxLength(100)
+  name!: string;
+
+  @IsString() @Matches(HOST_PATTERN, { message: 'Địa chỉ IP/hostname không hợp lệ' })
+  ipAddress!: string;
+
+  // Input type="number" của FE gửi chuỗi -> ép kiểu số.
+  @Type(() => Number) @IsInt() @Min(1) @Max(65535)
+  port!: number;
+
+  @IsString() @IsNotEmpty() @MaxLength(50)
+  username!: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  password?: string;
+}
+
+export class UpdateTimekeepingDeviceDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100)
+  name?: string;
+
+  @IsOptional() @IsString() @Matches(HOST_PATTERN, { message: 'Địa chỉ IP/hostname không hợp lệ' })
+  ipAddress?: string;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(65535)
+  port?: number;
+
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(50)
+  username?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  password?: string;
+}
+
+export class SetupWebhookDto {
+  @IsString() @Matches(HOST_PATTERN, { message: 'Địa chỉ server không hợp lệ' })
+  serverIp!: string;
+
+  @Type(() => Number) @IsInt() @Min(1) @Max(65535)
+  serverPort!: number;
+}
+
+export class ManualReconcileDto {
+  @IsDateString()
+  date!: string;
+}
+
 @Controller('timekeeping')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
 export class TimekeepingDeviceController {
   constructor(
     @InjectRepository(TimekeepingDeviceOrmEntity)
@@ -116,7 +175,7 @@ export class TimekeepingDeviceController {
     }
 
     const parsedPage = Number(page) || 1;
-    const parsedLimit = Number(limit) || 20;
+    const parsedLimit = Math.min(Math.max(Number(limit) || 20, 1), 200);
     const skip = (parsedPage - 1) * parsedLimit;
 
     qb.skip(skip).take(parsedLimit);
@@ -143,35 +202,55 @@ export class TimekeepingDeviceController {
     return { logs: logsWithUrls as any, total };
   }
 
+  /** Không bao giờ trả mật khẩu thiết bị về client; chỉ báo đã có mật khẩu hay chưa. */
   @Get('devices')
-  async listDevices(): Promise<TimekeepingDeviceOrmEntity[]> {
-    return this.deviceRepository.find({ order: { name: 'ASC' } });
+  async listDevices(): Promise<Array<Omit<TimekeepingDeviceOrmEntity, 'password'> & { hasPassword: boolean }>> {
+    const devices = await this.deviceRepository.find({ order: { name: 'ASC' } });
+    return devices.map(({ password, ...rest }) => ({ ...rest, hasPassword: !!password }));
   }
 
   @Post('devices')
-  async createDevice(@Body() data: Partial<TimekeepingDeviceOrmEntity>): Promise<TimekeepingDeviceOrmEntity> {
-    const device = this.deviceRepository.create(data);
-    return this.deviceRepository.save(device);
+  async createDevice(@Body() dto: CreateTimekeepingDeviceDto) {
+    if (!dto.password) {
+      throw new BadRequestException('Vui lòng nhập mật khẩu thiết bị.');
+    }
+    const device = this.deviceRepository.create({
+      name: dto.name.trim(),
+      ipAddress: dto.ipAddress.trim(),
+      port: dto.port,
+      username: dto.username.trim(),
+      password: dto.password,
+    });
+    const { password, ...saved } = await this.deviceRepository.save(device);
+    return { ...saved, hasPassword: !!password };
   }
 
   @Put('devices/:id')
   async updateDevice(
-    @Param('id') id: string,
-    @Body() data: Partial<TimekeepingDeviceOrmEntity>,
-  ): Promise<TimekeepingDeviceOrmEntity | null> {
-    await this.deviceRepository.update(id, data);
-    return this.deviceRepository.findOne({ where: { id } });
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateTimekeepingDeviceDto,
+  ) {
+    const device = await this.deviceRepository.findOne({ where: { id } });
+    if (!device) throw new NotFoundException('Không tìm thấy máy chấm công.');
+    if (dto.name !== undefined) device.name = dto.name.trim();
+    if (dto.ipAddress !== undefined) device.ipAddress = dto.ipAddress.trim();
+    if (dto.port !== undefined) device.port = dto.port;
+    if (dto.username !== undefined) device.username = dto.username.trim();
+    // Bỏ trống mật khẩu khi sửa = giữ mật khẩu cũ (API danh sách không trả mật khẩu về).
+    if (dto.password) device.password = dto.password;
+    const { password, ...saved } = await this.deviceRepository.save(device);
+    return { ...saved, hasPassword: !!password };
   }
 
   @Delete('devices/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async deleteDevice(@Param('id') id: string): Promise<void> {
+  async deleteDevice(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.deviceRepository.delete(id);
   }
 
   @Post('sync-student/:studentId')
   async syncStudent(
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Body() body?: { status?: boolean },
   ): Promise<{ success: boolean; isSyncedToDevice: boolean }> {
     const newStatus = await this.syncStudentUseCase.execute(studentId, body?.status);
@@ -180,7 +259,7 @@ export class TimekeepingDeviceController {
 
   @Post('sync-teacher/:teacherId')
   async syncTeacher(
-    @Param('teacherId') teacherId: string,
+    @Param('teacherId', ParseUUIDPipe) teacherId: string,
     @Body() body?: { status?: boolean },
   ): Promise<{ success: boolean; isSyncedToDevice: boolean }> {
     const teacher = await this.teacherRepository.findOne({ where: { id: teacherId } });
@@ -195,22 +274,21 @@ export class TimekeepingDeviceController {
 
   @Post('setup-webhook/:deviceId')
   async setupWebhook(
-    @Param('deviceId') deviceId: string,
-    @Body() body: { serverIp: string; serverPort: number },
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+    @Body() body: SetupWebhookDto,
   ): Promise<{ success: boolean }> {
     await this.configureWebhookUseCase.execute(deviceId, body.serverIp, body.serverPort);
     return { success: true };
   }
 
   @Post('sync-time/:deviceId')
-  async syncTime(@Param('deviceId') deviceId: string): Promise<{ success: boolean }> {
+  async syncTime(@Param('deviceId', ParseUUIDPipe) deviceId: string): Promise<{ success: boolean }> {
     await this.syncTimeUseCase.execute(deviceId);
     return { success: true };
   }
 
   @Post('manual-reconcile')
-  async manualReconcile(@Body() body: { date: string }): Promise<{ success: boolean; eventsProcessed: number }> {
-    console.log("heheehheheheeh")
+  async manualReconcile(@Body() body: ManualReconcileDto): Promise<{ success: boolean; eventsProcessed: number }> {
     const result = await this.reconcileUseCase.execute(body.date);
     return { success: true, eventsProcessed: result.eventsProcessed };
   }

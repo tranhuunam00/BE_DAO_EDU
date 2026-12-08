@@ -1,5 +1,7 @@
 import { ApiProperty, PartialType } from '@nestjs/swagger';
-import { IsString, IsOptional, IsEmail, IsNotEmpty, IsDateString, IsEnum, IsBoolean } from 'class-validator';
+import { IsString, IsOptional, IsEmail, IsNotEmpty, IsDateString, IsEnum, IsBoolean, Matches } from 'class-validator';
+
+import { AVATAR_PATTERN } from './student.dto';
 
 export class CreateTeacherDto {
   @ApiProperty({ example: 'Nguyễn Văn', description: 'Họ và tên đệm' })
@@ -70,6 +72,7 @@ export class CreateTeacherDto {
   @ApiProperty({ required: false, description: 'Ảnh đại diện (Base64)' })
   @IsString()
   @IsOptional()
+  @Matches(AVATAR_PATTERN, { message: 'Ảnh đại diện phải là URL http(s) hoặc ảnh PNG/JPEG/WEBP/GIF' })
   avatar?: string;
 
   @ApiProperty({ required: false, description: 'Email dùng để đăng nhập hệ thống' })

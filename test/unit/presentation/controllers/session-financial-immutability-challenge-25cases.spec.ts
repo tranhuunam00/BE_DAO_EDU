@@ -3,6 +3,8 @@ import { ConflictException } from '@nestjs/common';
 import { ClassController } from '../../../../src/presentation/controllers/class.controller';
 import { SessionStatus } from '../../../../src/domain/value-objects/session-status.enum';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () => {
   const createQueryBuilder = (result: any[] = []) => ({
     where: jest.fn().mockReturnThis(),
@@ -315,7 +317,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
       });
 
       await expect(
-        controller.overrideAttendance('sess-4', { attendance: [] }),
+        controller.overrideAttendance('sess-4', { attendance: [] }, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -328,7 +330,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
       });
 
       await expect(
-        controller.overrideAttendance('sess-4', { attendance: [] }),
+        controller.overrideAttendance('sess-4', { attendance: [] }, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -343,7 +345,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
       ]);
 
       await expect(
-        controller.overrideAttendance('sess-4', { attendance: [] }),
+        controller.overrideAttendance('sess-4', { attendance: [] }, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -360,7 +362,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
 
       const res = await controller.overrideAttendance('sess-4', {
         attendance: [{ studentId: 'st-1', isPresent: true, reason: 'Phép bổ sung' }],
-      });
+      }, __adminReq);
       expect(res.message).toContain('Đã cập nhật điểm danh thành công');
     });
   });
@@ -456,7 +458,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
       repos.sessionRepo.findOne.mockResolvedValue({
         id: 'sess-del-1', status: SessionStatus.SCHEDULED, attendanceLocked: false, wageId: 'wage-active-123',
       });
-      await expect(controller.deleteSession('sess-del-1')).rejects.toThrow(ConflictException);
+      await expect(controller.deleteSession('sess-del-1', __adminReq)).rejects.toThrow(ConflictException);
     });
 
     it('Case 24: Throws ConflictException when deleting session with assistantWageId', async () => {
@@ -464,7 +466,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
       repos.sessionRepo.findOne.mockResolvedValue({
         id: 'sess-del-2', status: SessionStatus.SCHEDULED, attendanceLocked: false, assistantWageId: 'wage-ta-456',
       });
-      await expect(controller.deleteSession('sess-del-2')).rejects.toThrow(ConflictException);
+      await expect(controller.deleteSession('sess-del-2', __adminReq)).rejects.toThrow(ConflictException);
     });
 
     it('Case 25: Throws ConflictException when deleting session with billedTeacherWage or billedAssistantWage > 0', async () => {
@@ -472,7 +474,7 @@ describe('Session Financial Immutability Challenge - 25 Strict Edge Cases', () =
       repos.sessionRepo.findOne.mockResolvedValue({
         id: 'sess-del-3', status: SessionStatus.SCHEDULED, attendanceLocked: false, wageId: null, billedTeacherWage: 250000,
       });
-      await expect(controller.deleteSession('sess-del-3')).rejects.toThrow(ConflictException);
+      await expect(controller.deleteSession('sess-del-3', __adminReq)).rejects.toThrow(ConflictException);
     });
   });
 });

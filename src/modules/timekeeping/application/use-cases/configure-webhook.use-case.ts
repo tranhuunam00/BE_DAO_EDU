@@ -26,12 +26,19 @@ export class ConfigureWebhookUseCase {
 
     const client = new HikvisionIsapiClient(`${ip}:${port}`, username, password);
 
+    const webhookToken = this.configService.get<string>('TIMEKEEPING_WEBHOOK_TOKEN')?.trim();
+    if (!webhookToken || !/^[A-Za-z0-9_-]{24,128}$/.test(webhookToken)) {
+      throw new BadRequestException(
+        'Chưa cấu hình TIMEKEEPING_WEBHOOK_TOKEN (24-128 ký tự chữ/số/-/_) trên server, không thể cấu hình webhook an toàn.',
+      );
+    }
+
     try {
       const xmlPayload = `<?xml version="1.0" encoding="UTF-8"?>
 <HttpHostNotificationList xmlns="http://www.hikvision.com/ver20/XMLSchema" version="2.0">
   <HttpHostNotification>
     <id>1</id>
-    <url>/api/attendance/webhook</url>
+    <url>/api/attendance/webhook/${webhookToken}</url>
     <addressingFormatType>ipaddress</addressFormatType>
     <ipAddress>${serverIp}</ipAddress>
     <portNo>${serverPort}</portNo>

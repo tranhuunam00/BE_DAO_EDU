@@ -24,23 +24,13 @@ describe('TuitionPaymentRequest', () => {
     request.claim(claimedAt);
     expect(request.status).toBe('processing');
     expect(request.claimedAt).toEqual(claimedAt);
-
-    const reconciledAt = new Date('2026-06-14T01:01:00Z');
-    request.reconcile(reconciledAt);
-    expect(request.status).toBe('reconciled');
-    expect(request.reconciledAt).toEqual(reconciledAt);
   });
 
-  it('rejects a transaction that does not match the aggregate', () => {
+  it('rejects a second claim while the first one is still being processed', () => {
     const request = createRequest();
-    expect(() =>
-      request.matchesTransaction({
-        accountNumber: request.accountNumber,
-        amount: request.amount + 1,
-        transType: 'C',
-        orderId: request.id!,
-        content: request.transferContent,
-      }),
-    ).toThrow(PaymentError);
+    request.claim(new Date('2026-06-14T01:00:00Z'));
+    expect(() => request.claim(new Date('2026-06-14T02:00:00Z'))).toThrow(
+      PaymentError,
+    );
   });
 });

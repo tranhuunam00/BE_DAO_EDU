@@ -16,19 +16,25 @@ export class TypeOrmUserRepository implements IUserRepository {
     private readonly roleRepository: Repository<RoleOrmEntity>,
   ) {}
 
+  /** Các cột hash có select:false trên entity; repository này cần chúng để xác thực và để lưu lại user. */
+  private queryWithSecrets() {
+    return this.repository
+      .createQueryBuilder('user')
+      .addSelect(['user.passwordHash', 'user.refreshTokenHash'])
+      .leftJoinAndSelect('user.role', 'role');
+  }
+
   async findByEmail(email: string): Promise<User | null> {
-    const orm = await this.repository.findOne({
-      where: { email: email.toLowerCase() },
-      relations: { role: true },
-    });
+    const orm = await this.queryWithSecrets()
+      .where('user.email = :email', { email: email.toLowerCase() })
+      .getOne();
     return UserMapper.toDomain(orm);
   }
 
   async findById(id: string): Promise<User | null> {
-    const orm = await this.repository.findOne({
-      where: { id },
-      relations: { role: true },
-    });
+    const orm = await this.queryWithSecrets()
+      .where('user.id = :id', { id })
+      .getOne();
     return UserMapper.toDomain(orm);
   }
 
@@ -58,9 +64,7 @@ export class TypeOrmUserRepository implements IUserRepository {
   }
 
   async findAll(): Promise<User[]> {
-    const orms = await this.repository.find({
-      relations: { role: true },
-    });
+    const orms = await this.queryWithSecrets().getMany();
     return orms
       .map(UserMapper.toDomain)
       .filter((u): u is User => u !== null);

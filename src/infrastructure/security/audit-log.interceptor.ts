@@ -30,6 +30,26 @@ const urlMap = [
   { path: '/facebook-lead-scans', label: 'quét Facebook lead', type: 'LEAD_SCAN' },
 ];
 
+const SENSITIVE_KEY = /pass(word)?|secret|token|authorization|citizenid|cccd|otp/i;
+const MAX_LOGGED_STRING = 500;
+
+export function sanitizeForAudit(value: unknown, depth = 0): unknown {
+  if (depth > 6) return '[...]';
+  if (typeof value === 'string') {
+    if (value.startsWith('data:')) return `[data-url ${value.length} ký tự]`;
+    return value.length > MAX_LOGGED_STRING ? `${value.slice(0, MAX_LOGGED_STRING)}…` : value;
+  }
+  if (Array.isArray(value)) return value.slice(0, 50).map((v) => sanitizeForAudit(v, depth + 1));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = SENSITIVE_KEY.test(key) ? '********' : sanitizeForAudit(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
 function getActionLabel(method: string, label: string): string {
   switch (method) {
     case 'POST':
@@ -90,11 +110,8 @@ export class AuditLogInterceptor implements NestInterceptor {
           try {
             const userId = user?.sub || user?.id || null;
 
-            // Đảm bảo không log password
-            const sanitizedBody = { ...body };
-            if (sanitizedBody.password) {
-              sanitizedBody.password = '********';
-            }
+            // Che mọi trường nhạy cảm ở mọi cấp (loginPassword, refreshToken, CCCD...) và cắt chuỗi lớn (ảnh base64).
+            const sanitizedBody = sanitizeForAudit(body);
 
             const title = getActionLabel(method, matched.label);
             const eventType = getEventType(method);

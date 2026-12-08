@@ -5,7 +5,17 @@ import { MinioService } from '../../../../src/infrastructure/storage/minio.servi
 import { HttpStatus } from '@nestjs/common';
 import { performance } from 'perf_hooks';
 
+const WEBHOOK_TOKEN = 'test-webhook-token-0123456789abcdef';
+
 describe('TimekeepingWebhookController', () => {
+  const previousToken = process.env.TIMEKEEPING_WEBHOOK_TOKEN;
+  beforeAll(() => {
+    process.env.TIMEKEEPING_WEBHOOK_TOKEN = WEBHOOK_TOKEN;
+  });
+  afterAll(() => {
+    process.env.TIMEKEEPING_WEBHOOK_TOKEN = previousToken;
+  });
+
   let controller: TimekeepingWebhookController;
   let processRawLogUseCase: jest.Mocked<ProcessRawLogUseCase>;
   let minioService: any;
@@ -60,7 +70,7 @@ describe('TimekeepingWebhookController', () => {
       };
 
       // Act
-      const result = await controller.handleWebhook(body, req);
+      const result = await controller.handleWebhook(body, req, WEBHOOK_TOKEN);
 
       // Assert
       expect(result).toEqual({
@@ -96,7 +106,7 @@ describe('TimekeepingWebhookController', () => {
       };
 
       // Act
-      const result = await controller.handleWebhook(body, req);
+      const result = await controller.handleWebhook(body, req, WEBHOOK_TOKEN);
 
       // Assert
       expect(result).toEqual({
@@ -153,7 +163,7 @@ describe('TimekeepingWebhookController', () => {
       };
 
       // Act
-      const result = await controller.handleWebhook({}, reqMock);
+      const result = await controller.handleWebhook({}, reqMock, WEBHOOK_TOKEN);
 
       // Assert
       expect(result).toEqual({
@@ -217,7 +227,7 @@ describe('TimekeepingWebhookController', () => {
       };
 
       // Act
-      const result = await controller.handleWebhook({}, reqMock);
+      const result = await controller.handleWebhook({}, reqMock, WEBHOOK_TOKEN);
 
       // Assert
       expect(result).toEqual({
@@ -261,7 +271,7 @@ describe('TimekeepingWebhookController', () => {
       };
 
       // Act
-      const result = await controller.handleWebhook(body, req);
+      const result = await controller.handleWebhook(body, req, WEBHOOK_TOKEN);
 
       // Assert
       expect(result).toEqual({
@@ -291,7 +301,7 @@ describe('TimekeepingWebhookController', () => {
       processRawLogUseCase.execute.mockRejectedValueOnce(new Error('Lỗi cơ sở dữ liệu kết nối'));
 
       // Act & Assert
-      await expect(controller.handleWebhook(body, req)).resolves.toEqual({
+      await expect(controller.handleWebhook(body, req, WEBHOOK_TOKEN)).resolves.toEqual({
         statusCode: 1,
         statusString: 'OK',
         subStatusCode: 'ok',
@@ -323,7 +333,7 @@ describe('TimekeepingWebhookController', () => {
       const startTime = performance.now();
       const iterations = 100;
       for (let i = 0; i < iterations; i++) {
-        await controller.handleWebhook(body, req);
+        await controller.handleWebhook(body, req, WEBHOOK_TOKEN);
       }
       const duration = performance.now() - startTime;
       const avgDuration = duration / iterations;
@@ -332,6 +342,34 @@ describe('TimekeepingWebhookController', () => {
 
       // Assert SLA: < 2ms trung bình cho mỗi webhook request
       expect(avgDuration).toBeLessThan(2);
+    });
+  });
+
+  describe('handleWebhook - Xác thực token', () => {
+    const body = { AccessControllerEvent: { employeeNo: '1001' }, dateTime: '2026-07-14T08:00:00+07:00' };
+    const req = { headers: { 'content-type': 'application/json' }, query: {}, ip: '1.2.3.4' };
+
+    it('từ chối khi không có token', async () => {
+      await expect(controller.handleWebhook(body, req)).rejects.toThrow('Webhook token không hợp lệ');
+    });
+
+    it('từ chối khi token sai', async () => {
+      await expect(controller.handleWebhook(body, req, 'wrong-token')).rejects.toThrow('Webhook token không hợp lệ');
+    });
+
+    it('từ chối khi server chưa cấu hình token (fail-closed)', async () => {
+      delete process.env.TIMEKEEPING_WEBHOOK_TOKEN;
+      try {
+        await expect(controller.handleWebhook(body, req, WEBHOOK_TOKEN)).rejects.toThrow('Webhook token không hợp lệ');
+      } finally {
+        process.env.TIMEKEEPING_WEBHOOK_TOKEN = WEBHOOK_TOKEN;
+      }
+    });
+
+    it('chấp nhận token qua query string', async () => {
+      await expect(
+        controller.handleWebhook(body, { ...req, query: { token: WEBHOOK_TOKEN } }),
+      ).resolves.toMatchObject({ statusCode: 1 });
     });
   });
 });

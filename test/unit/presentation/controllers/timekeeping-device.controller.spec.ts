@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { JwtService } from '@nestjs/jwt';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { TimekeepingDeviceController } from '../../../../src/presentation/controllers/timekeeping-device.controller';
 import { TimekeepingDeviceOrmEntity } from '../../../../src/infrastructure/persistence/typeorm/entities/timekeeping-device.orm-entity';
@@ -36,6 +37,7 @@ describe('TimekeepingDeviceController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TimekeepingDeviceController],
       providers: [
+        { provide: JwtService, useValue: { verifyAsync: jest.fn() } },
         {
           provide: getRepositoryToken(TimekeepingDeviceOrmEntity),
           useValue: {

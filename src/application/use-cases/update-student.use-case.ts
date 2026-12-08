@@ -79,6 +79,7 @@ export class UpdateStudentUseCase {
                 if (dto.loginPassword) {
                   const salt = await bcrypt.genSalt(10);
                   existingUser.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
+                  existingUser.refreshTokenHash = null;
                   await this.userRepository.save(existingUser);
                 }
               } else {
@@ -110,6 +111,7 @@ export class UpdateStudentUseCase {
                 if (dto.loginPassword) {
                   const salt = await bcrypt.genSalt(10);
                   existingUser.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
+                  existingUser.refreshTokenHash = null;
                   await this.userRepository.save(existingUser);
                 }
               } else {
@@ -118,6 +120,7 @@ export class UpdateStudentUseCase {
                 if (dto.loginPassword) {
                   const salt = await bcrypt.genSalt(10);
                   user.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
+                  user.refreshTokenHash = null;
                 }
                 await this.userRepository.save(user);
                 student.loginEmail = user.email;
@@ -128,6 +131,7 @@ export class UpdateStudentUseCase {
             if (dto.loginPassword) {
               const salt = await bcrypt.genSalt(10);
               user.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
+              user.refreshTokenHash = null;
               await this.userRepository.save(user);
             }
           }
@@ -142,6 +146,7 @@ export class UpdateStudentUseCase {
           if (dto.loginPassword) {
             const salt = await bcrypt.genSalt(10);
             existingUser.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
+            existingUser.refreshTokenHash = null;
             await this.userRepository.save(existingUser);
           }
         } else {
@@ -167,6 +172,7 @@ export class UpdateStudentUseCase {
       if (user) {
         const salt = await bcrypt.genSalt(10);
         user.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
+        user.refreshTokenHash = null;
         await this.userRepository.save(user);
       }
     }

@@ -3,6 +3,8 @@ import { performance } from 'perf_hooks';
 import { ClassController } from '../../../../src/presentation/controllers/class.controller';
 import { SessionStatus } from '../../../../src/domain/value-objects/session-status.enum';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 const WEEKDAY_KEYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const daysFromToday = (n: number) => {
   const d = new Date();
@@ -191,7 +193,7 @@ describe('ClassController - Đổi giờ học an toàn & Performance Benchmark 
         },
       ]);
 
-      await ctrl.update(classId, { schedules: newSchedules });
+      await ctrl.update(classId, { schedules: newSchedules }, __adminReq);
 
       // Transaction manager save must update the existing billed session to new hours, NOT create a duplicate
       const saveCalls = transactionManager.save.mock.calls;
@@ -233,7 +235,7 @@ describe('ClassController - Đổi giờ học an toàn & Performance Benchmark 
           { weekday: 'Sat', startTime: '09:00', endTime: '11:00', roomId: 'room-1' },
           { weekday: 'Tue', startTime: '18:30', endTime: '20:30', roomId: 'room-1' },
         ],
-      });
+      }, __adminReq);
       const durationMs = performance.now() - t0;
 
       expect(durationMs).toBeLessThan(100);

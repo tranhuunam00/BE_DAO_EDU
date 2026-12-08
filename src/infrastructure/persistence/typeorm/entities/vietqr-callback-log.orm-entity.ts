@@ -5,6 +5,10 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
+/**
+ * Tích hợp VietQR đã bị gỡ. Entity được giữ lại chỉ để bảo toàn bảng và dữ liệu lịch sử:
+ * nếu bỏ entity này, lần `migration:generate` tiếp theo sẽ sinh lệnh DROP TABLE.
+ */
 @Entity('vietqr_callback_logs')
 export class VietQrCallbackLogOrmEntity {
   @PrimaryGeneratedColumn('uuid')

@@ -18,40 +18,15 @@ export interface TuitionBill {
   periodName: string | null;
 }
 
-export interface CallbackAudit {
-  id?: string;
-  transactionId: string | null;
-  referenceNumber: string | null;
-  orderId: string | null;
-  paymentRequestId: string | null;
-  billId: string | null;
-  result: 'received' | 'success' | 'duplicate' | 'rejected';
-  errorReason: string | null;
-  message: string | null;
-  payload: Record<string, unknown>;
-  processedAt: Date | null;
-  createdAt?: Date;
-}
-
 export interface PaymentTransactionContext {
   findBillById(id: string): Promise<TuitionBill | null>;
-  saveBill(bill: TuitionBill): Promise<void>;
   findRequestByBillId(
     billId: string,
     lock?: boolean,
   ): Promise<TuitionPaymentRequest | null>;
-  findRequestForTransaction(
-    orderId: string,
-    content: string,
-  ): Promise<TuitionPaymentRequest | null>;
   saveRequest(request: TuitionPaymentRequest): Promise<TuitionPaymentRequest>;
   listPaymentLogs(paymentRequestId: string): Promise<PaymentLog[]>;
-  findPaymentLogByTransactionId(
-    transactionId: string,
-  ): Promise<PaymentLog | null>;
   savePaymentLog(log: PaymentLog): Promise<PaymentLog>;
-  findAuditById(id: string): Promise<CallbackAudit>;
-  saveAudit(audit: CallbackAudit): Promise<CallbackAudit>;
   saveNotification(input: {
     userId: string;
     type: string;
@@ -72,6 +47,4 @@ export abstract class PaymentPersistencePort {
     studentUserId: string | null;
     logs: PaymentLog[];
   } | null>;
-  abstract saveAudit(audit: CallbackAudit): Promise<CallbackAudit>;
-  abstract listAudits(limit: number): Promise<CallbackAudit[]>;
 }

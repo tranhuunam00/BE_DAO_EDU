@@ -26,6 +26,8 @@ import { ClassSessionOrmEntity } from '../../../../src/infrastructure/persistenc
 import { StudentAttendanceOrmEntity } from '../../../../src/infrastructure/persistence/typeorm/entities/student-attendance.orm-entity';
 import { performance } from 'perf_hooks';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -199,7 +201,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.classStudentRepo.find.mockResolvedValue([]);
       repos.sessionRepo.find.mockResolvedValue([]);
 
-      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-09-01' });
+      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-09-01' }, undefined, __adminReq);
 
       // DELETE query must strictly filter unlocked SCHEDULED sessions only
       expect(deleteQB.delete).toHaveBeenCalled();
@@ -247,7 +249,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
         return [pastCompletedSession, pastScheduledUnlockedSession];
       });
 
-      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-06-01' });
+      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-06-01' }, undefined, __adminReq);
 
       // Verify attendanceRepo.delete is only called for the unlocked scheduled session, NOT the completed one
       if (repos.attendanceRepo.delete.mock.calls.length > 0) {
@@ -268,7 +270,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.sessionRepo.find.mockResolvedValue([]);
 
       const customFromDate = '2026-10-01';
-      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: customFromDate });
+      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: customFromDate }, undefined, __adminReq);
 
       // Must filter date >= customFromDate
       expect(deleteQB.andWhere).toHaveBeenCalledWith(
@@ -290,7 +292,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.classStudentRepo.find.mockResolvedValue([]);
       repos.sessionRepo.find.mockResolvedValue([]);
 
-      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-08-15' });
+      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-08-15' }, undefined, __adminReq);
 
       expect(deleteQB.andWhere).toHaveBeenCalledWith(
         'date >= :deleteFrom',
@@ -307,7 +309,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.classStudentRepo.find.mockResolvedValue([]);
       repos.sessionRepo.find.mockResolvedValue([]);
 
-      await ctrl.generateSessionsEndpoint('class-1', 'true');
+      await ctrl.generateSessionsEndpoint('class-1', 'true', undefined, undefined, __adminReq);
 
       expect(deleteQB.andWhere).toHaveBeenCalledWith(
         'date >= :deleteFrom',
@@ -324,7 +326,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.classStudentRepo.find.mockResolvedValue([]);
       repos.sessionRepo.find.mockResolvedValue([]);
 
-      await ctrl.generateSessionsEndpoint('class-1', undefined, {});
+      await ctrl.generateSessionsEndpoint('class-1', undefined, {}, undefined, __adminReq);
 
       expect(deleteQB.andWhere).toHaveBeenCalledWith(
         'date >= :deleteFrom',
@@ -344,7 +346,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.scheduleRepo.find.mockResolvedValue([scheduleForDate('2026-01-01')]);
 
       await expect(
-        ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-07-01' }),
+        ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-07-01' }, undefined, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -353,7 +355,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.classRepo.findOneOrFail.mockResolvedValue(makeActiveClass({ status: 'Inactive' }));
 
       await expect(
-        ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-08-01' }),
+        ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-08-01' }, undefined, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -363,7 +365,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       repos.scheduleRepo.find.mockResolvedValue([]);
 
       await expect(
-        ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-08-01' }),
+        ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-08-01' }, undefined, __adminReq),
       ).rejects.toThrow(ConflictException);
     });
   });
@@ -386,7 +388,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
       ]);
       repos.sessionRepo.find.mockResolvedValue([]);
 
-      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-09-01' });
+      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-09-01' }, undefined, __adminReq);
 
       const saveCalls = repos.transactionManager.save.mock.calls;
       const attendanceSaveCall = saveCalls.find((call: any[]) => call[0] === StudentAttendanceOrmEntity);
@@ -425,7 +427,7 @@ describe('ClassController — Session Generation with Custom Date & Financial Sa
 
       // Act & Benchmark
       const startTime = performance.now();
-      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-01-01' });
+      await ctrl.generateSessionsEndpoint('class-1', undefined, { fromDate: '2026-01-01' }, undefined, __adminReq);
       const durationMs = performance.now() - startTime;
 
       // Assert performance SLA (< 100ms khi chạy full test suites)

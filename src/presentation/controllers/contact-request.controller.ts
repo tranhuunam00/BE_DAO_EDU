@@ -24,6 +24,7 @@ import {
   SubmitContactRequestUseCase,
   UpdateContactRequestStatusUseCase,
 } from '../../modules/contact-requests/application/use-cases/manage-contact-requests.use-cases';
+import { RateLimit } from '../../infrastructure/security/rate-limit.guard';
 
 @Controller('contact-requests')
 export class ContactRequestController {
@@ -34,6 +35,7 @@ export class ContactRequestController {
   ) {}
 
   @Post()
+  @RateLimit({ limit: 5, windowMs: 10 * 60 * 1000 })
   async submit(@Body() dto: SubmitContactRequestDto) {
     try {
       const contactRequest = await this.submitContactRequest.execute(dto);

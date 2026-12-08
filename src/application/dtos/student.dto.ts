@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -13,6 +14,9 @@ const STUDENT_STATUSES = [
   'Suspended',
   'Graduated',
 ] as const;
+
+/** Avatar hợp lệ: rỗng (xóa ảnh), URL http(s), đường dẫn tương đối, hoặc data URL của ảnh raster. */
+export const AVATAR_PATTERN = /^$|^https?:\/\/|^\/(?!\/)|^data:image\/(png|jpe?g|webp|gif);base64,/i;
 
 export class CreateStudentDto {
   @ApiProperty({ description: 'Tên của học sinh', example: 'Minh' })
@@ -145,6 +149,7 @@ export class CreateStudentDto {
   @ApiPropertyOptional({ description: 'Ảnh đại diện học sinh (Base64 hoặc URL)', example: 'data:image/png;base64,...' })
   @IsString()
   @IsOptional()
+  @Matches(AVATAR_PATTERN, { message: 'Ảnh đại diện phải là URL http(s) hoặc ảnh PNG/JPEG/WEBP/GIF' })
   avatar?: string;
 }
 
@@ -172,7 +177,7 @@ export class UpdateStudentDto {
   @IsString() @IsOptional() primaryAddress?: string;
   @IsString() @IsOptional() oldAddress?: string;
   @IsString() @IsIn(STUDENT_STATUSES) @IsOptional() status?: string;
-  @IsString() @IsOptional() avatar?: string;
+  @IsString() @IsOptional() @Matches(AVATAR_PATTERN, { message: 'Ảnh đại diện phải là URL http(s) hoặc ảnh PNG/JPEG/WEBP/GIF' }) avatar?: string;
   @IsString({ message: 'Tài khoản đăng nhập phải là chuỗi' }) @IsOptional() loginEmail?: string;
   @IsString() @IsOptional() loginPassword?: string;
 }

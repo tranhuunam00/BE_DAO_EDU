@@ -1,20 +1,43 @@
-import { Controller, Post, Body, Req, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, Req, Param, HttpCode, HttpStatus, UnauthorizedException, PayloadTooLargeException, Logger } from '@nestjs/common';
+import { timingSafeEqual } from 'crypto';
 import { ProcessRawLogUseCase } from '../../modules/timekeeping/application/use-cases/process-raw-log.use-case';
 import { MinioService } from '../../infrastructure/storage/minio.service';
 import { parseMultipartBuffer } from '../../infrastructure/utils/multipart-parser';
 import { parseDeviceTime } from '../../modules/timekeeping/domain/services/timekeeping-matcher';
 
 
+const MAX_WEBHOOK_BYTES = 5 * 1024 * 1024; // 1 sự kiện + 1 ảnh khuôn mặt
+
+/**
+ * Máy chấm công Hikvision không gửi được header xác thực, nên token bí mật nằm trong đường dẫn:
+ * /api/attendance/webhook/<TIMEKEEPING_WEBHOOK_TOKEN> (được ghi vào máy qua "Cấu hình webhook").
+ * Fail-closed: chưa cấu hình token thì từ chối mọi sự kiện, tránh việc ai cũng giả mạo điểm danh/chấm công.
+ */
+function webhookTokenValid(provided: string | undefined): boolean {
+  const expected = process.env.TIMEKEEPING_WEBHOOK_TOKEN?.trim();
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 @Controller('attendance')
 export class TimekeepingWebhookController {
+  private readonly logger = new Logger(TimekeepingWebhookController.name);
+
   constructor(
     private readonly processRawLogUseCase: ProcessRawLogUseCase,
     private readonly minioService: MinioService,
   ) {}
 
-  @Post('webhook')
+  @Post(['webhook', 'webhook/:token'])
   @HttpCode(HttpStatus.OK)
-  async handleWebhook(@Body() body: any, @Req() req: any): Promise<any> {
+  async handleWebhook(@Body() body: any, @Req() req: any, @Param('token') pathToken?: string): Promise<any> {
+    const provided = pathToken || (typeof req.query?.token === 'string' ? req.query.token : undefined);
+    if (!webhookTokenValid(provided)) {
+      this.logger.warn(`Từ chối webhook chấm công không có token hợp lệ từ ${req.ip}`);
+      throw new UnauthorizedException('Webhook token không hợp lệ');
+    }
     const contentType = req.headers['content-type'] || '';
     console.log(`[Webhook] ===== NHẬN REQUEST WEBHOOK ĐIỂM DANH MỚI =====`);
     console.log(`[Webhook] Content-Type:`, contentType);
@@ -27,7 +50,16 @@ export class TimekeepingWebhookController {
       // Đọc raw stream của multipart body vì Express body-parser bỏ qua định dạng này
       const rawBody = await new Promise<Buffer>((resolve, reject) => {
         const chunks: Buffer[] = [];
-        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        let total = 0;
+        req.on('data', (chunk: Buffer) => {
+          total += chunk.length;
+          if (total > MAX_WEBHOOK_BYTES) {
+            req.destroy();
+            reject(new PayloadTooLargeException('Webhook payload quá lớn'));
+            return;
+          }
+          chunks.push(chunk);
+        });
         req.on('end', () => resolve(Buffer.concat(chunks)));
         req.on('error', reject);
       });

@@ -25,9 +25,16 @@ import { DeleteCourseLevelPricingUseCase } from '../../modules/academics/applica
 import { AcademicError } from '../../modules/academics/domain/errors/academic.error';
 import { CoursePricingPersistencePort } from '../../modules/academics/application/ports/course-pricing-persistence.port';
 import { CoursePricingTimelineGuard } from '../../modules/academics/domain/services/course-pricing-timeline-guard.service';
+import { JwtAuthGuard } from '../../infrastructure/security/jwt-auth.guard';
+import { RolesGuard } from '../../infrastructure/security/roles.guard';
+import { Roles } from '../../infrastructure/security/roles.decorator';
+import { Role } from '../../domain/value-objects/role.enum';
 
 @ApiTags('Courses')
+@ApiBearerAuth()
 @Controller('courses')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
 export class CourseController {
   constructor(
     @InjectRepository(CourseOrmEntity)
@@ -44,6 +51,7 @@ export class CourseController {
   ) {}
 
   @Get()
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Lấy danh sách Chương trình học' })
   async findAll(
     @Query('page') page = 1,
@@ -81,6 +89,7 @@ export class CourseController {
   }
 
   @Get(':id')
+  @Roles(Role.ADMIN, Role.TEACHER)
   @ApiOperation({ summary: 'Xem chi tiết Chương trình học' })
   async findOne(@Param('id') id: string) {
     const course = await this.courseRepo.findOneOrFail({ where: { id } });

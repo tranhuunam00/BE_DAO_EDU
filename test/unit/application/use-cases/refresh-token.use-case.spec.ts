@@ -1,101 +1,98 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
 import { RefreshTokenUseCase } from '../../../../src/application/use-cases/refresh-token.use-case';
 import { IUserRepository } from '../../../../src/domain/repositories/user-repository.interface';
 import { User } from '../../../../src/domain/entities/user.entity';
 import { Role } from '../../../../src/domain/value-objects/role.enum';
-import * as bcrypt from 'bcryptjs';
-
-jest.mock('bcryptjs');
+import {
+  buildAccessPayload,
+  buildRefreshPayload,
+  hashRefreshToken,
+} from '../../../../src/infrastructure/security/auth-tokens';
 
 describe('RefreshTokenUseCase', () => {
-  let useCase: RefreshTokenUseCase;
+  // JwtService thật để kiểm tra đúng các token thật (không mock chữ ký).
+  const jwt = new JwtService({ secret: 'unit-test-secret-at-least-32-characters!!', signOptions: { algorithm: 'HS256' } });
   let userRepository: jest.Mocked<IUserRepository>;
-  let jwtService: jest.Mocked<JwtService>;
-  let configService: jest.Mocked<ConfigService>;
+  let useCase: RefreshTokenUseCase;
+  // "Hàng trong DB": mỗi lần findById trả về object mới, save ghi lại trạng thái (giống repository thật).
+  let row: { refreshTokenHash: string | null; isActive: boolean };
+  const user = { id: 'user-1', email: 'test@test.com', role: Role.STUDENT };
+
+  const issueRefresh = () => jwt.sign(buildRefreshPayload(user.id), { expiresIn: '7d' });
+  const setStoredToken = (token: string) => { row.refreshTokenHash = hashRefreshToken(token); };
 
   beforeEach(() => {
+    row = { refreshTokenHash: null, isActive: true };
     userRepository = {
-      save: jest.fn(),
-      findById: jest.fn(),
+      save: jest.fn(async (u: User) => {
+        row.refreshTokenHash = u.refreshTokenHash ?? null;
+        return u;
+      }),
+      findById: jest.fn(async () =>
+        new User(user.id, user.email, 'hash', 'Test', user.role, row.isActive, row.refreshTokenHash),
+      ),
       findByEmail: jest.fn(),
       findAll: jest.fn(),
       delete: jest.fn(),
     } as any;
-
-    jwtService = {
-      sign: jest.fn(),
-      verifyAsync: jest.fn(),
-    } as any;
-
-    configService = {
-      get: jest.fn().mockReturnValue('secret'),
-    } as any;
-
-    useCase = new RefreshTokenUseCase(userRepository, jwtService, configService);
+    useCase = new RefreshTokenUseCase(userRepository, jwt);
   });
 
-  afterEach(() => {
-    jest.clearAllMocks();
+  it('từ chối token hết hạn / sai chữ ký', async () => {
+    await expect(useCase.execute({ refreshToken: 'not-a-jwt' })).rejects.toThrow(UnauthorizedException);
   });
 
-  it('should throw UnauthorizedException if token is invalid or expired', async () => {
-    jwtService.verifyAsync.mockRejectedValue(new Error('Expired'));
-    await expect(useCase.execute({ refreshToken: 'invalid' })).rejects.toThrow(UnauthorizedException);
-    await expect(useCase.execute({ refreshToken: 'invalid' })).rejects.toThrow('Refresh Token không hợp lệ hoặc đã hết hạn');
+  it('cấp cặp token mới và xoay vòng hash khi refresh token hợp lệ', async () => {
+    const token = issueRefresh();
+    setStoredToken(token);
+
+    const result = await useCase.execute({ refreshToken: token });
+
+    expect(result.accessToken).toBeDefined();
+    expect(result.refreshToken).not.toBe(token);
+    expect(jwt.decode(result.accessToken)).toMatchObject({ sub: 'user-1', role: Role.STUDENT, typ: 'access' });
+    expect(jwt.decode(result.refreshToken)).toMatchObject({ sub: 'user-1', typ: 'refresh' });
+    expect(row.refreshTokenHash).toBe(hashRefreshToken(result.refreshToken));
+    expect((result.user as any).passwordHash).toBeUndefined();
   });
 
-  it('should throw UnauthorizedException if payload has no sub', async () => {
-    jwtService.verifyAsync.mockResolvedValue({});
-    await expect(useCase.execute({ refreshToken: 'valid-no-sub' })).rejects.toThrow(UnauthorizedException);
+  it('từ chối refresh token cũ sau khi đã xoay vòng', async () => {
+    const oldToken = issueRefresh();
+    setStoredToken(oldToken);
+    const rotated = await useCase.execute({ refreshToken: oldToken });
+    expect(row.refreshTokenHash).toBe(hashRefreshToken(rotated.refreshToken));
+
+    await expect(useCase.execute({ refreshToken: oldToken })).rejects.toThrow(
+      'Phiên đăng nhập đã hết hạn hoặc không hợp lệ',
+    );
   });
 
-  it('should throw UnauthorizedException if user not found or inactive', async () => {
-    jwtService.verifyAsync.mockResolvedValue({ sub: '1' });
-    userRepository.findById.mockResolvedValue(null);
-    await expect(useCase.execute({ refreshToken: 'valid-token' })).rejects.toThrow(UnauthorizedException);
+  it('không cho đổi access token lấy refresh token mới', async () => {
+    const access = jwt.sign(buildAccessPayload(user), { expiresIn: '15m' });
+    setStoredToken(issueRefresh());
+
+    await expect(useCase.execute({ refreshToken: access })).rejects.toThrow(
+      'Refresh Token không hợp lệ hoặc đã hết hạn',
+    );
   });
 
-  it('should throw UnauthorizedException if user has no refreshTokenHash', async () => {
-    jwtService.verifyAsync.mockResolvedValue({ sub: '1' });
-    const user = new User('1', 'test@test.com', 'hash', 'Test', Role.ADMIN, true);
-    userRepository.findById.mockResolvedValue(user);
-    await expect(useCase.execute({ refreshToken: 'valid-token' })).rejects.toThrow(UnauthorizedException);
-    await expect(useCase.execute({ refreshToken: 'valid-token' })).rejects.toThrow('Phiên đăng nhập đã hết hạn hoặc không hợp lệ');
+  it('từ chối khi user không có refresh token hiện hành (đã đăng xuất)', async () => {
+    const token = issueRefresh();
+    setStoredToken(token);
+    await useCase.revoke(user.id);
+
+    expect(row.refreshTokenHash).toBeNull();
+    await expect(useCase.execute({ refreshToken: token })).rejects.toThrow(UnauthorizedException);
   });
 
-  it('should throw UnauthorizedException if token does not match hash', async () => {
-    jwtService.verifyAsync.mockResolvedValue({ sub: '1' });
-    const user = new User('1', 'test@test.com', 'hash', 'Test', Role.ADMIN, true);
-    user.refreshTokenHash = 'hash-of-old-token';
-    userRepository.findById.mockResolvedValue(user);
-    (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+  it('từ chối khi user bị vô hiệu hóa', async () => {
+    const token = issueRefresh();
+    setStoredToken(token);
+    row.isActive = false;
 
-    await expect(useCase.execute({ refreshToken: 'valid-but-wrong-token' })).rejects.toThrow(UnauthorizedException);
-    await expect(useCase.execute({ refreshToken: 'valid-but-wrong-token' })).rejects.toThrow('Refresh Token không khớp');
-  });
-
-  it('should successfully refresh tokens', async () => {
-    jwtService.verifyAsync.mockResolvedValue({ sub: '1' });
-    const user = new User('1', 'test@test.com', 'hash', 'Test', Role.ADMIN, true);
-    user.refreshTokenHash = 'correct-hash';
-    userRepository.findById.mockResolvedValue(user);
-    userRepository.save.mockResolvedValue(user);
-
-    (bcrypt.compare as jest.Mock).mockResolvedValue(true);
-    (bcrypt.genSalt as jest.Mock).mockResolvedValue('salt');
-    (bcrypt.hash as jest.Mock).mockResolvedValue('new-refresh-hash');
-
-    jwtService.sign.mockReturnValueOnce('new-access-token');
-    jwtService.sign.mockReturnValueOnce('new-refresh-token');
-
-    const result = await useCase.execute({ refreshToken: 'valid-token' });
-
-    expect(result.accessToken).toBe('new-access-token');
-    expect(result.refreshToken).toBe('new-refresh-token');
-    expect(result.user.id).toBe('1');
-    expect((result.user as any).refreshTokenHash).toBeUndefined();
-    expect(userRepository.save).toHaveBeenCalled();
+    await expect(useCase.execute({ refreshToken: token })).rejects.toThrow(
+      'Người dùng không tồn tại hoặc đã bị vô hiệu hóa',
+    );
   });
 });

@@ -1,7 +1,27 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
 import * as Minio from 'minio';
 import { FileStoragePort } from '../../application/ports/file-storage.port';
+import { requireConfig } from '../security/secret-config';
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // ảnh chụp điện thoại gửi nguyên gốc từ FE
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+/** Kiểm tra magic bytes: phần mở rộng/MIME do client khai không chứng minh được nội dung. */
+function matchesImageSignature(buf: Buffer, mime: string): boolean {
+  if (mime === 'image/png') return buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (mime === 'image/gif') return buf.subarray(0, 3).toString('ascii') === 'GIF';
+  if (mime === 'image/webp') return buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+  return false;
+}
 
 export interface StorageFile {
   originalname: string;
@@ -27,14 +47,9 @@ export class MinioService extends FileStoragePort {
       port: Number(this.configService.get<number>('MINIO_PORT', 9005)),
       useSSL:
         this.configService.get<string>('MINIO_USE_SSL', 'false') === 'true',
-      accessKey: this.configService.get<string>(
-        'MINIO_ACCESS_KEY',
-        'dao_minio_root',
-      ),
-      secretKey: this.configService.get<string>(
-        'MINIO_SECRET_KEY',
-        'Minio_Secure_Storage_Root_2026!',
-      ),
+      // Không còn credential mặc định trong source: thiếu cấu hình thì không khởi động.
+      accessKey: requireConfig(this.configService, 'MINIO_ACCESS_KEY'),
+      secretKey: requireConfig(this.configService, 'MINIO_SECRET_KEY'),
     });
   }
 
@@ -43,16 +58,28 @@ export class MinioService extends FileStoragePort {
     prefix: string = 'avatars',
   ): Promise<string> {
     try {
-      const match = base64Str.match(/^data:([-A-Za-z+/]+);base64,(.+)$/);
+      const match = base64Str.match(/^data:([-A-Za-z+/.]+);base64,(.+)$/s);
       if (!match || match.length !== 3) {
-        throw new Error('Invalid base64 string');
+        throw new BadRequestException('Ảnh tải lên không hợp lệ.');
       }
 
-      const mimeType = match[1];
+      // Chỉ nhận ảnh raster thật. Trước đây MIME do client tự khai (vd: text/html, image/svg+xml)
+      // được lưu nguyên lên bucket public, tức stored XSS trên domain ảnh.
+      const mimeType = match[1].toLowerCase();
+      const extension = IMAGE_EXTENSIONS[mimeType];
+      if (!extension) {
+        throw new BadRequestException('Chỉ chấp nhận ảnh PNG, JPEG, WEBP hoặc GIF.');
+      }
       const buffer = Buffer.from(match[2], 'base64');
+      if (buffer.length === 0 || buffer.length > MAX_IMAGE_BYTES) {
+        throw new BadRequestException('Ảnh phải nhỏ hơn 8MB.');
+      }
+      if (!matchesImageSignature(buffer, mimeType)) {
+        throw new BadRequestException('Nội dung tệp không phải ảnh hợp lệ.');
+      }
 
-      const extension = mimeType.split('/')[1] || 'png';
-      const fileName = `${prefix}/${Date.now()}-${Math.floor(Math.random() * 10000)}.${extension}`;
+      const safePrefix = prefix.replace(/[^A-Za-z0-9_-]/g, '') || 'avatars';
+      const fileName = `${safePrefix}/${Date.now()}-${randomUUID()}.${extension}`;
 
       await this.minioClient.putObject(
         this.bucketName,

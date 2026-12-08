@@ -33,9 +33,4 @@ export class PaymentConfigAdapter extends PaymentConfigPort {
     }
     return { bankCode, accountNumber, accountName };
   }
-
-  isDemoEnabled(): boolean {
-    const val = this.config.get<string>('VIETQR_DEMO_ENABLED');
-    return val !== 'false';
-  }
 }

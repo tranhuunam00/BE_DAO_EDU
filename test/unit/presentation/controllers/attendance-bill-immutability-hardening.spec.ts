@@ -6,6 +6,8 @@ import { ReviewLeaveRequestUseCase } from '../../../../src/modules/leave-request
 import { LeaveRequestError } from '../../../../src/modules/leave-requests/domain/errors/leave-request.error';
 import { SessionStatus } from '../../../../src/domain/value-objects/session-status.enum';
 
+
+const __adminReq = { user: { sub: 'admin-user', role: 'ADMIN' } } as any;
 describe('Attendance Bill Immutability Hardening (TDD Spec)', () => {
   const createMockQueryBuilder = (getManyResult: any[] = []) => ({
     where: jest.fn().mockReturnThis(),
@@ -176,7 +178,7 @@ describe('Attendance Bill Immutability Hardening (TDD Spec)', () => {
         {} as any,
       );
 
-      await expect(controller.startAttendance('session-billed')).rejects.toThrow(ConflictException);
+      await expect(controller.startAttendance(__adminReq, 'session-billed')).rejects.toThrow(ConflictException);
     });
   });
 
@@ -253,7 +255,7 @@ describe('Attendance Bill Immutability Hardening (TDD Spec)', () => {
         {} as any,
       );
 
-      await controller.update(classId, { mainTeacherId: 'new-teacher' } as any);
+      await controller.update(classId, { mainTeacherId: 'new-teacher' } as any, __adminReq);
 
       expect(qb.andWhere).toHaveBeenCalledWith(expect.stringContaining('wage_id IS NULL'));
     });
