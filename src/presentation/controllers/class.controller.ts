@@ -1393,6 +1393,15 @@ export class ClassController {
     },
     @Request() req?: any,
   ) {
+    // Không cho đổi trạng thái qua endpoint sửa lịch: trước đây có thể đưa buổi "Đang học" về "Scheduled"
+    // rồi xóa, hoặc gán "Completed" mà không chốt điểm danh. Đổi trạng thái phải qua start-attendance /
+    // complete / cancel / reopen / revert-to-scheduled (các endpoint này đã kiểm tra hóa đơn, lương, khóa điểm danh).
+    if (body.status !== undefined) {
+      throw new BadRequestException(
+        'Không thể đổi trạng thái buổi học tại đây. Hãy dùng chức năng bắt đầu / hoàn thành / cho nghỉ / mở lại / hoàn tác.',
+      );
+    }
+
     let session: ClassSessionOrmEntity;
     try {
       session = await this.sessionRepo.findOneOrFail({ where: { id: sessionId } });
@@ -1523,7 +1532,6 @@ export class ClassController {
       if (body.roomId !== undefined) session.roomId = body.roomId || null;
       if (body.teacherId !== undefined) session.teacherId = body.teacherId || null;
       if (body.assistantId !== undefined) session.assistantId = body.assistantId || null;
-      if (body.status !== undefined) session.status = body.status;
       // Buổi đã chỉnh tay (đổi ngày/giờ/phòng/giáo viên): không để việc sinh lại lịch tự động ghi đè/xóa.
       session.isManual = true;
       await this.sessionRepo.save(session);
@@ -1587,7 +1595,6 @@ export class ClassController {
         if (body.roomId !== undefined) fs.roomId = body.roomId || null;
         if (body.teacherId !== undefined) fs.teacherId = body.teacherId || null;
         if (body.assistantId !== undefined) fs.assistantId = body.assistantId || null;
-        if (body.status !== undefined) fs.status = body.status;
         await this.sessionRepo.save(fs);
       }
     }

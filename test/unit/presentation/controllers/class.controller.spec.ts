@@ -495,7 +495,6 @@ describe('ClassController enrollment and schedule edge cases', () => {
       endTime: '10:30',
       roomId: 'room-2',
       teacherId: 'teacher-2',
-      status: 'Rescheduled',
     }, __adminReq);
 
     expect(repos.sessionRepo.save).toHaveBeenCalledTimes(2);
@@ -505,9 +504,16 @@ describe('ClassController enrollment and schedule edge cases', () => {
         endTime: '10:30',
         roomId: 'room-2',
         teacherId: 'teacher-2',
-        status: 'Rescheduled',
       }),
     );
+  });
+
+  it('không cho đổi trạng thái buổi học qua endpoint sửa lịch (chặn đưa buổi Đang học về Scheduled rồi xóa)', async () => {
+    const { controller, repos } = createController();
+    await expect(
+      controller.updateSession('session-1', { status: 'Scheduled' } as any, __adminReq),
+    ).rejects.toThrow('Không thể đổi trạng thái buổi học tại đây');
+    expect(repos.sessionRepo.save).not.toHaveBeenCalled();
   });
 
   it('rejects applying one absolute date to all future sessions', async () => {
