@@ -66,6 +66,11 @@ export interface BillingTransactionContext {
   deleteOrder(type: BillingOrderType, id: string): Promise<void>;
   getPreviousMonthTuitionRevenue(month: string): Promise<number>;
   findCommissionTeachers(teacherIds?: string[]): Promise<any[]>;
+  /**
+   * Giáo viên (trong danh sách) đã có phiếu lương thuộc một kỳ lương khác của cùng tháng.
+   * Dùng để không trả lương cơ bản + hoa hồng hai lần khi tạo nhiều kỳ lương trong một tháng.
+   */
+  findTeacherIdsWithSalaryInMonth?(month: string, teacherIds: string[]): Promise<string[]>;
 }
 
 export interface StudentTuitionReportSession {

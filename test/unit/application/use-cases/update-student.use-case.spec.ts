@@ -77,7 +77,7 @@ describe('UpdateStudentUseCase', () => {
     studentRepository.findById.mockResolvedValue(existingStudent as any);
     studentRepository.findAll.mockResolvedValue([existingStudent] as any);
     
-    const existingUser = { id: 'user-2', email: 'exists@example.com' };
+    const existingUser = { id: 'user-2', email: 'exists@example.com', role: 'STUDENT' };
     userRepository.findById.mockResolvedValue({ id: 'user-1', email: 'old@example.com' } as any);
     userRepository.findByEmail.mockResolvedValue(existingUser as any);
     userRepository.save.mockImplementation(async (user) => user as any);
@@ -89,6 +89,35 @@ describe('UpdateStudentUseCase', () => {
 
     expect(result.userId).toBe('user-2');
     expect(userRepository.delete).toHaveBeenCalledWith('user-1'); // Old single user should be deleted
+  });
+
+  it('từ chối gắn học sinh vào tài khoản giáo viên/admin', async () => {
+    const existingStudent = { id: '1', userId: 'user-1', getFullName: () => 'John Doe' };
+    studentRepository.findById.mockResolvedValue(existingStudent as any);
+    studentRepository.findAll.mockResolvedValue([existingStudent] as any);
+    userRepository.findById.mockResolvedValue({ id: 'user-1', email: 'old@example.com', role: 'STUDENT' } as any);
+    userRepository.findByEmail.mockResolvedValue({ id: 'teacher-user', email: 'gv@dao.edu.vn', role: 'TEACHER' } as any);
+
+    await expect(useCase.execute('1', { loginEmail: 'gv@dao.edu.vn', loginPassword: 'x123456' } as any)).rejects.toThrow(
+      'không thể gắn cho học sinh',
+    );
+    expect(userRepository.save).not.toHaveBeenCalled();
+    expect(userRepository.delete).not.toHaveBeenCalled();
+  });
+
+  it('khi gắn vào tài khoản có sẵn thì KHÔNG ghi đè mật khẩu của tài khoản đó', async () => {
+    const existingStudent = { id: '1', userId: 'user-1', getFullName: () => 'John Doe' };
+    studentRepository.findById.mockResolvedValue(existingStudent as any);
+    studentRepository.findAll.mockResolvedValue([existingStudent] as any);
+    const existingUser = { id: 'user-2', email: 'exists@example.com', role: 'STUDENT', passwordHash: 'other-family-hash' };
+    userRepository.findById.mockResolvedValue({ id: 'user-1', email: 'old@example.com', role: 'STUDENT' } as any);
+    userRepository.findByEmail.mockResolvedValue(existingUser as any);
+    studentRepository.save.mockImplementation(async (student) => student as any);
+
+    await useCase.execute('1', { loginEmail: 'exists@example.com', loginPassword: 'newPassword' } as any);
+
+    expect(existingUser.passwordHash).toBe('other-family-hash');
+    expect(userRepository.save).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'user-2' }));
   });
 
   it('should update user password if loginPassword is provided', async () => {
@@ -183,7 +212,7 @@ describe('UpdateStudentUseCase', () => {
     studentRepository.findById.mockResolvedValue(student1 as any);
     studentRepository.findAll.mockResolvedValue([student1, student2] as any);
 
-    const existingUser = { id: 'user-existing-id', email: 'exists@example.com' };
+    const existingUser = { id: 'user-existing-id', email: 'exists@example.com', role: 'STUDENT' };
     userRepository.findById.mockResolvedValue({ id: 'user-shared-id', email: '0905102040' } as any);
     userRepository.findByEmail.mockResolvedValue(existingUser as any);
     studentRepository.save.mockImplementation(async (student) => student as any);

@@ -704,6 +704,18 @@ class TypeOrmBillingTransactionContext implements BillingTransactionContext {
     return Number(billsSum?.sum || 0);
   }
 
+  async findTeacherIdsWithSalaryInMonth(month: string, teacherIds: string[]): Promise<string[]> {
+    if (!teacherIds.length) return [];
+    const rows: Array<{ teacher_id: string }> = await this.manager.query(
+      `SELECT DISTINCT w.teacher_id
+         FROM teacher_monthly_wages w
+         JOIN payment_periods p ON p.id = w.period_id
+        WHERE p.type = 'salary' AND p.month = $1 AND w.teacher_id = ANY($2::uuid[])`,
+      [month, teacherIds],
+    );
+    return rows.map((r) => r.teacher_id);
+  }
+
   async findCommissionTeachers(teacherIds?: string[]): Promise<any[]> {
     const qb = this.manager.getRepository(TeacherOrmEntity)
       .createQueryBuilder('teacher')

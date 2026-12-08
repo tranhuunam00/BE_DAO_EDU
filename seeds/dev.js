@@ -219,12 +219,12 @@ async function main() {
 
     // 12. Schedules
     const schedules = [
-      [classes[0][0], rooms[0][0], 'Monday', '18:00', '19:30', 90],
-      [classes[0][0], rooms[0][0], 'Wednesday', '18:00', '19:30', 90],
-      [classes[1][0], rooms[1][0], 'Tuesday', '18:15', '20:15', 120],
-      [classes[1][0], rooms[1][0], 'Thursday', '18:15', '20:15', 120],
-      [classes[2][0], rooms[3][0], 'Saturday', '09:00', '11:00', 120],
-      [classes[3][0], rooms[2][0], 'Sunday', '09:00', '10:30', 90]
+      [classes[0][0], rooms[0][0], 'Mon', '18:00', '19:30', 90],
+      [classes[0][0], rooms[0][0], 'Wed', '18:00', '19:30', 90],
+      [classes[1][0], rooms[1][0], 'Tue', '18:15', '20:15', 120],
+      [classes[1][0], rooms[1][0], 'Thu', '18:15', '20:15', 120],
+      [classes[2][0], rooms[3][0], 'Sat', '09:00', '11:00', 120],
+      [classes[3][0], rooms[2][0], 'Sun', '09:00', '10:30', 90]
     ];
     for (const sc of schedules) {
       await client.query(`
@@ -353,9 +353,9 @@ async function main() {
       `, wi);
     }
 
-    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1 WHERE "id" IN ($2, $3)`, [wages[2][0], sessions[0][0], sessions[1][0]]);
-    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1 WHERE "id" = $2`, [wages[3][0], sessions[3][0]]);
-    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1 WHERE "id" = $2`, [wages[4][0], sessions[5][0]]);
+    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" IN ($2, $3)`, [wages[2][0], sessions[0][0], sessions[1][0]]);
+    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" = $2`, [wages[3][0], sessions[3][0]]);
+    await client.query(`UPDATE "class_sessions" SET "wage_id" = $1, "billed_teacher_wage" = COALESCE((SELECT p.teacher_wage_per_session FROM classes c JOIN course_level_pricing p ON p.course_level_id = c.course_level_id WHERE c.id = class_sessions.class_id ORDER BY p.effective_from DESC LIMIT 1), 0) WHERE "id" = $2`, [wages[4][0], sessions[5][0]]);
 
     // 20. Attendance
     const attendance = [
@@ -377,8 +377,13 @@ async function main() {
     ];
     for (const row of attendance) {
       await client.query(`
-        INSERT INTO "student_attendance" ("class_session_id", "student_id", "bill_id", "is_present", "reason", "note")
-        VALUES ($1, $2, $3, $4, $5, 'Dữ liệu điểm danh demo');
+        INSERT INTO "student_attendance" ("class_session_id", "student_id", "bill_id", "is_present", "reason", "note", "billed_amount")
+        VALUES ($1, $2, $3::uuid, $4::boolean, $5, 'Dữ liệu điểm danh demo',
+          CASE WHEN $3::uuid IS NULL THEN NULL
+               WHEN $4::boolean = false THEN 0
+               ELSE COALESCE((SELECT p.price_per_session FROM class_sessions s JOIN classes c ON c.id = s.class_id
+                              JOIN course_level_pricing p ON p.course_level_id = c.course_level_id
+                              WHERE s.id = $1 ORDER BY p.effective_from DESC LIMIT 1), 0) END);
       `, row);
     }
 

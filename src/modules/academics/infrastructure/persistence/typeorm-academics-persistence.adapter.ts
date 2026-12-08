@@ -80,7 +80,7 @@ export class TypeOrmAcademicsPersistenceAdapter
     studentId: string,
     joinedDate: string,
   ): Promise<EnrollmentResult> {
-    return this.runSerializable(async (manager) => {
+    return this.runInTransaction(async (manager) => {
       const classEntity = await manager.findOne(ClassOrmEntity, {
         where: { id: classId },
         lock: { mode: 'pessimistic_write' },
@@ -142,7 +142,7 @@ export class TypeOrmAcademicsPersistenceAdapter
     studentId: string,
     effectiveDate: string,
   ): Promise<void> {
-    return this.runSerializable(async (manager) => {
+    return this.runInTransaction(async (manager) => {
       const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
       if (!effectiveDate || !dateRegex.test(effectiveDate) || isNaN(Date.parse(effectiveDate))) {
         throw new AcademicError('INVALID_DATE_FORMAT', 'Định dạng ngày kích không hợp lệ.');
@@ -322,7 +322,7 @@ export class TypeOrmAcademicsPersistenceAdapter
     teacherId: string | null,
     assistantId: string | null,
   ): Promise<any> {
-    return this.runSerializable(async (manager) => {
+    return this.runInTransaction(async (manager) => {
       const session = manager.create(ClassSessionOrmEntity, {
         classId,
         roomId,
@@ -333,12 +333,19 @@ export class TypeOrmAcademicsPersistenceAdapter
         endTime,
         status: SessionStatus.SCHEDULED,
         attendanceLocked: false,
+        isManual: true, // buổi học bù: giữ nguyên khi sinh lại lịch tự động
       });
       const saved = await manager.save(ClassSessionOrmEntity, session);
 
-      const activeStudents = await manager.find(ClassStudentOrmEntity, {
+      const enrolled = await manager.find(ClassStudentOrmEntity, {
         where: { classId, status: 'Active' },
       });
+      // Chỉ học sinh đang trong lớp vào ngày của buổi học (đã vào lớp và chưa rời lớp).
+      const activeStudents = enrolled.filter(
+        (cs) =>
+          (!cs.joinedDate || cs.joinedDate <= date) &&
+          (!cs.droppedDate || date < cs.droppedDate),
+      );
 
       if (activeStudents.length > 0) {
         const attendances = activeStudents.map((cs) =>
@@ -360,7 +367,7 @@ export class TypeOrmAcademicsPersistenceAdapter
     studentId: string,
     joinedDate: string,
   ): Promise<{ message: string; deletedCount: number; createdCount: number }> {
-    return this.runSerializable(async (manager) => {
+    return this.runInTransaction(async (manager) => {
       const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
       if (!joinedDate || !dateRegex.test(joinedDate) || isNaN(Date.parse(joinedDate))) {
         throw new AcademicError('INVALID_DATE_FORMAT', 'Định dạng ngày tham gia không hợp lệ.');
@@ -381,11 +388,18 @@ export class TypeOrmAcademicsPersistenceAdapter
 
       classStudent.joinedDate = joinedDate;
       await manager.save(classStudent);
+      const { createdCount, deletedCount } = await this.syncAttendanceToJoinedDate(
+        manager,
+        classId,
+        studentId,
+        joinedDate,
+        classStudent.droppedDate ?? null,
+      );
 
       return {
         message: 'Cập nhật ngày tham gia lớp thành công!',
-        deletedCount: 0,
-        createdCount: 0,
+        deletedCount,
+        createdCount,
       };
     });
   }
@@ -399,7 +413,7 @@ export class TypeOrmAcademicsPersistenceAdapter
     deletedCount: number;
     createdCount: number;
   }> {
-    return this.runSerializable(async (manager) => {
+    return this.runInTransaction(async (manager) => {
       const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
       if (!joinedDate || !dateRegex.test(joinedDate) || isNaN(Date.parse(joinedDate))) {
         throw new AcademicError('INVALID_DATE_FORMAT', 'Định dạng ngày tham gia không hợp lệ.');
@@ -428,17 +442,25 @@ export class TypeOrmAcademicsPersistenceAdapter
       }
       await manager.save(ClassStudentOrmEntity, classStudents);
 
+      let createdCount = 0;
+      let deletedCount = 0;
+      for (const cs of classStudents) {
+        const r = await this.syncAttendanceToJoinedDate(manager, classId, cs.studentId, joinedDate, cs.droppedDate ?? null);
+        createdCount += r.createdCount;
+        deletedCount += r.deletedCount;
+      }
+
       return {
         message: 'Cập nhật ngày tham gia lớp cho toàn bộ học sinh thành công!',
         affectedStudents: classStudents.length,
-        deletedCount: 0,
-        createdCount: 0,
+        deletedCount,
+        createdCount,
       };
     });
   }
 
   updateStudentDroppedDate(classId: string, studentId: string, droppedDate: string): Promise<{ message: string }> {
-    return this.runSerializable(async (manager) => {
+    return this.runInTransaction(async (manager) => {
       const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
       if (!droppedDate || !dateRegex.test(droppedDate) || isNaN(Date.parse(droppedDate))) {
         throw new AcademicError('INVALID_DATE_FORMAT', 'Định dạng ngày kích không hợp lệ.');
@@ -484,15 +506,67 @@ export class TypeOrmAcademicsPersistenceAdapter
     });
   }
 
-  private async runSerializable<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try {
-        return await this.dataSource.transaction('READ COMMITTED', work);
-      } catch (error) {
-        const code = (error as any).driverError?.code ?? (error as any).code;
-        if (code !== '40001' || attempt === 3) throw error;
+  /**
+   * Đồng bộ điểm danh theo ngày vào lớp mới (chỉ đụng tới buổi CHƯA khóa điểm danh):
+   * - tạo dòng điểm danh còn thiếu cho các buổi từ ngày vào lớp (và trước ngày rời lớp nếu có);
+   * - xóa dòng điểm danh "trống" của các buổi trước ngày vào lớp: chưa tính tiền, không có mặt,
+   *   không lý do/ghi chú/đánh giá/chấm công. Dòng có dữ liệu được giữ nguyên.
+   */
+  private async syncAttendanceToJoinedDate(
+    manager: EntityManager,
+    classId: string,
+    studentId: string,
+    joinedDate: string,
+    droppedDate: string | null,
+  ): Promise<{ createdCount: number; deletedCount: number }> {
+    const sessions = await manager.find(ClassSessionOrmEntity, {
+      where: { classId, attendanceLocked: false },
+    });
+    const sessionIds = sessions.map((s) => s.id);
+    if (sessionIds.length === 0) return { createdCount: 0, deletedCount: 0 };
+
+    const attendanceRepo = manager.getRepository(StudentAttendanceOrmEntity);
+    const existing = await attendanceRepo.find({
+      where: { studentId, classSessionId: In(sessionIds) },
+    });
+    const bySession = new Map(existing.map((a) => [a.classSessionId, a]));
+
+    const toCreate: StudentAttendanceOrmEntity[] = [];
+    const toDelete: string[] = [];
+    for (const session of sessions) {
+      const inWindow =
+        session.date >= joinedDate && (!droppedDate || session.date < droppedDate);
+      const att = bySession.get(session.id);
+      if (inWindow && !att && session.status !== SessionStatus.CANCELLED) {
+        toCreate.push(attendanceRepo.create({ classSessionId: session.id, studentId, isPresent: false }));
+      }
+      if (
+        !inWindow &&
+        session.date < joinedDate &&
+        att &&
+        att.billId == null &&
+        !att.isPresent &&
+        !att.verifyMethod &&
+        !att.isLate &&
+        !(att.reason && att.reason.trim()) &&
+        !(att.note && att.note.trim()) &&
+        (att.evaluationScore === null || att.evaluationScore === undefined || att.evaluationScore === '') &&
+        !(att.evaluationComment && att.evaluationComment.trim())
+      ) {
+        toDelete.push(att.id);
       }
     }
-    throw new Error('Serializable transaction retry exhausted.');
+    if (toCreate.length) await attendanceRepo.save(toCreate);
+    if (toDelete.length) await attendanceRepo.delete({ id: In(toDelete) });
+    return { createdCount: toCreate.length, deletedCount: toDelete.length };
   }
+
+  /**
+   * Transaction READ COMMITTED; tính nhất quán dựa vào khóa pessimistic_write trên các dòng liên quan.
+   * (Tên cũ "runSerializable" gây hiểu nhầm: chưa từng chạy ở mức SERIALIZABLE.)
+   */
+  private runInTransaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this.dataSource.transaction('READ COMMITTED', work);
+  }
+
 }

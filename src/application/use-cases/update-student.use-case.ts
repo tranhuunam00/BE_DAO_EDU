@@ -73,15 +73,10 @@ export class UpdateStudentUseCase {
             if (siblingsCount > 1) {
               // Tách tài khoản (Account Splitting) để không ảnh hưởng đến các anh chị em
               if (existingUser) {
-                // Liên kết với tài khoản có sẵn
+                // Liên kết với tài khoản có sẵn (anh chị em dùng chung). Không ghi đè mật khẩu của tài khoản đó.
+                this.assertLinkableStudentAccount(existingUser);
                 student.userId = existingUser.id;
                 student.loginEmail = existingUser.email;
-                if (dto.loginPassword) {
-                  const salt = await bcrypt.genSalt(10);
-                  existingUser.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
-                  existingUser.refreshTokenHash = null;
-                  await this.userRepository.save(existingUser);
-                }
               } else {
                 // Tạo tài khoản mới hoàn toàn
                 const salt = await bcrypt.genSalt(10);
@@ -103,17 +98,13 @@ export class UpdateStudentUseCase {
               // Tài khoản riêng biệt, có thể thay đổi trực tiếp
               if (existingUser) {
                 // Nếu email mới trùng với một tài khoản khác đã có:
-                // Xóa tài khoản cũ của học sinh này (vì không ai dùng nữa) và liên kết với tài khoản đã có
+                // Xóa tài khoản cũ của học sinh này (vì không ai dùng nữa) và liên kết với tài khoản đã có.
+                // Không ghi đè mật khẩu của tài khoản đã có.
+                this.assertLinkableStudentAccount(existingUser);
                 const oldUserId = student.userId;
                 student.userId = existingUser.id;
                 student.loginEmail = existingUser.email;
                 await this.userRepository.delete(oldUserId);
-                if (dto.loginPassword) {
-                  const salt = await bcrypt.genSalt(10);
-                  existingUser.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
-                  existingUser.refreshTokenHash = null;
-                  await this.userRepository.save(existingUser);
-                }
               } else {
                 // Cập nhật trực tiếp trên tài khoản cũ
                 user.email = dto.loginEmail.toLowerCase();
@@ -140,15 +131,10 @@ export class UpdateStudentUseCase {
         // Tạo account mới cho học sinh chưa có tài khoản
         const existingUser = await this.userRepository.findByEmail(dto.loginEmail);
         if (existingUser) {
-          // Liên kết với tài khoản có sẵn
+          // Liên kết với tài khoản có sẵn. Không ghi đè mật khẩu của tài khoản đó.
+          this.assertLinkableStudentAccount(existingUser);
           student.userId = existingUser.id;
           student.loginEmail = existingUser.email;
-          if (dto.loginPassword) {
-            const salt = await bcrypt.genSalt(10);
-            existingUser.passwordHash = await bcrypt.hash(dto.loginPassword, salt);
-            existingUser.refreshTokenHash = null;
-            await this.userRepository.save(existingUser);
-          }
         } else {
           const salt = await bcrypt.genSalt(10);
           const passwordHash = await bcrypt.hash(dto.loginPassword || 'student123', salt);
@@ -179,5 +165,17 @@ export class UpdateStudentUseCase {
 
     student.updatedAt = new Date();
     return this.studentRepository.save(student);
+  }
+
+  /**
+   * Chỉ cho gắn học sinh vào tài khoản học sinh/phụ huynh. Gắn nhầm vào tài khoản giáo viên/admin
+   * sẽ làm lộ dữ liệu và trước đây còn ghi đè mật khẩu của người đó.
+   */
+  private assertLinkableStudentAccount(user: User) {
+    if (user.role !== Role.STUDENT) {
+      throw new ConflictException(
+        'Email/số điện thoại đăng nhập này đang thuộc tài khoản giáo viên hoặc quản trị, không thể gắn cho học sinh.',
+      );
+    }
   }
 }

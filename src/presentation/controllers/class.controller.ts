@@ -1524,6 +1524,8 @@ export class ClassController {
       if (body.teacherId !== undefined) session.teacherId = body.teacherId || null;
       if (body.assistantId !== undefined) session.assistantId = body.assistantId || null;
       if (body.status !== undefined) session.status = body.status;
+      // Buổi đã chỉnh tay (đổi ngày/giờ/phòng/giáo viên): không để việc sinh lại lịch tự động ghi đè/xóa.
+      session.isManual = true;
       await this.sessionRepo.save(session);
     } else {
       const futureSessions = await this.sessionRepo
@@ -1662,6 +1664,7 @@ export class ClassController {
           attendanceLocked: true,
           teacherId: true,
           assistantId: true,
+          isManual: true,
         },
       }),
       classEntity.skipHolidays
@@ -1709,7 +1712,7 @@ export class ClassController {
         const existingConducted = sessionsOnDate.find(
           (s) =>
             !claimedSessionIds.has(s.id) &&
-            (s.status !== SessionStatus.SCHEDULED || s.attendanceLocked || s.date < todayStr),
+            (s.status !== SessionStatus.SCHEDULED || s.attendanceLocked || s.date < todayStr || s.isManual),
         );
         if (existingConducted) {
           claimedSessionIds.add(existingConducted.id);
@@ -1822,6 +1825,7 @@ export class ClassController {
         date: MoreThanOrEqual(deleteFrom),
         attendanceLocked: false,
         status: SessionStatus.SCHEDULED,
+        isManual: false,
       },
       select: {
         id: true,
@@ -1841,10 +1845,24 @@ export class ClassController {
         where: { classSessionId: In(candidateIds) },
       });
 
+      // Buổi có đơn xin nghỉ (chờ duyệt/đã duyệt) hoặc điểm danh đã ghi lý do nghỉ: không xóa,
+      // nếu không đơn nghỉ bị xóa dây chuyền (FK ON DELETE CASCADE) và mất lý do nghỉ.
+      const leaveRepo = this.dataSource?.getRepository?.(LeaveRequestOrmEntity);
+      const leaveRows = leaveRepo
+        ? await leaveRepo.find({
+            where: { classSessionId: In(candidateIds), status: In(['pending', 'approved']) },
+            select: { classSessionId: true },
+          })
+        : [];
+      const protectedIds = new Set<string>([
+        ...leaveRows.map((l) => l.classSessionId),
+        ...attendances.filter((a) => a.reason && a.reason.trim() !== '').map((a) => a.classSessionId),
+      ]);
+
       const safeSessionIds = AttendanceDeletionGuard.filterSafeSessionsToDelete(
         sessionsCandidate,
         attendances,
-      );
+      ).filter((id) => !protectedIds.has(id));
       const safeIdSet = new Set(safeSessionIds);
 
       for (const s of sessionsCandidate) {
@@ -1868,6 +1886,7 @@ export class ClassController {
       .where('class_id = :classId', { classId })
       .andWhere('date >= :deleteFrom', { deleteFrom })
       .andWhere('attendance_locked = false')
+      .andWhere('is_manual = false')
       .andWhere('status = :status', { status: SessionStatus.SCHEDULED });
 
     if (unsafeSessionIds.size > 0) {

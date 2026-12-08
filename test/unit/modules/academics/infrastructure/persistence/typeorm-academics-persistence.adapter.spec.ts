@@ -80,7 +80,7 @@ describe('TypeOrmAcademicsPersistenceAdapter transactions', () => {
     expect(enrollmentRepo.save).not.toHaveBeenCalled();
   });
 
-  it('retries a serialization failure', async () => {
+  it('propagates transaction errors without silent retry (READ COMMITTED + row locks)', async () => {
     const { manager, enrollmentRepo } = createManager();
     manager.findOne
       .mockResolvedValueOnce({ id: 'class-1', maxSize: null })
@@ -105,9 +105,9 @@ describe('TypeOrmAcademicsPersistenceAdapter transactions', () => {
     };
     const adapter = new TypeOrmAcademicsPersistenceAdapter(dataSource as any);
 
-    await adapter.enrollStudent('class-1', 'student-1', '2026-06-14');
+    await expect(adapter.enrollStudent('class-1', 'student-1', '2026-06-14')).rejects.toEqual({ code: '40001' });
 
-    expect(dataSource.transaction).toHaveBeenCalledTimes(2);
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
   });
 
   it('repairs the student status when the enrollment is already active', async () => {

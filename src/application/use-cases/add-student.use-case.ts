@@ -32,8 +32,16 @@ export class AddStudentUseCase {
     // 1. Luôn tự động tạo tài khoản đăng nhập cho học sinh bằng số điện thoại
     let createdUserId: string | undefined = undefined;
     const username = (dto.mobile || '').trim().toLowerCase();
+    if (!username) {
+      throw new ConflictException('Số điện thoại không hợp lệ: không thể tạo tài khoản đăng nhập.');
+    }
     
     const existingUser = await this.userRepository.findByEmail(username);
+    if (existingUser && existingUser.role !== Role.STUDENT) {
+      throw new ConflictException(
+        'Số điện thoại này đang là tài khoản đăng nhập của giáo viên hoặc quản trị, không thể dùng làm tài khoản học sinh.',
+      );
+    }
     if (existingUser) {
       // Dùng chung tài khoản phụ huynh đã tồn tại cho các học sinh chị em
       createdUserId = existingUser.id;

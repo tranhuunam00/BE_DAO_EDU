@@ -81,7 +81,17 @@ export class CreatePaymentPeriodUseCase {
           }))
         }));
 
-        const commissionOrders = commissionTeachers.map((teacher) => {
+        // Lương cơ bản + hoa hồng là khoản theo THÁNG: giáo viên đã có phiếu lương trong một kỳ lương
+        // khác của cùng tháng thì không sinh lại (trước đây tạo 2 kỳ/tháng là trả 2 lần).
+        const alreadyPaidIds = new Set(
+          context.findTeacherIdsWithSalaryInMonth
+            ? await context.findTeacherIdsWithSalaryInMonth(
+                input.month,
+                commissionTeachers.map((t) => t.id),
+              )
+            : [],
+        );
+        const commissionOrders = commissionTeachers.filter((teacher) => !alreadyPaidIds.has(teacher.id)).map((teacher) => {
           const commission = CommissionSalaryCalculator.calculateCommission(prevMonthRevenue);
           const gross = 5000000 + commission;
           const net = Math.round(gross * 0.9);

@@ -87,7 +87,7 @@ describe('AddStudentUseCase', () => {
       status: 'Waiting for class'
     };
 
-    const existingUser = { id: 'existing-user-id', email: '0987654321' };
+    const existingUser = { id: 'existing-user-id', email: '0987654321', role: 'STUDENT' };
     userRepository.findByEmail.mockResolvedValue(existingUser as any);
     studentRepository.save.mockImplementation(async (student) => student as any);
 

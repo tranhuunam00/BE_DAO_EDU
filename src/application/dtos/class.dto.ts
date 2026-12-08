@@ -1,13 +1,23 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNotEmpty, IsNumber, IsBoolean, IsArray, ValidateNested, IsDateString, Min, Max, Allow } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsString, IsOptional, IsNotEmpty, IsNumber, IsBoolean, IsArray, ValidateNested, IsDateString, Min, Max, Allow, IsIn } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Chấp nhận cả tên đầy đủ ("Monday") và chuẩn hóa về dạng ngắn mà bộ sinh lịch dùng ("Mon"). */
+const normalizeWeekday = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const v = value.trim().slice(0, 3).toLowerCase();
+  const found = WEEKDAYS.find((d) => d.toLowerCase() === v);
+  return found ?? value;
+};
 
 export class ClassScheduleDto {
   @ApiProperty({ required: false })
   @IsString() @IsOptional() roomId?: string;
 
   @ApiProperty({ example: 'Sat', description: 'Thứ trong tuần' })
-  @IsString() @IsNotEmpty() weekday!: string;
+  @Transform(normalizeWeekday)
+  @IsString() @IsIn(WEEKDAYS, { message: 'weekday phải là Mon, Tue, Wed, Thu, Fri, Sat hoặc Sun' }) weekday!: string;
 
   @ApiProperty({ example: '14:00' })
   @IsString() @IsNotEmpty() startTime!: string;

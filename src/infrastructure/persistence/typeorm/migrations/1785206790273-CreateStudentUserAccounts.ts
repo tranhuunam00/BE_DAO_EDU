@@ -12,6 +12,14 @@ export class CreateStudentUserAccounts1785206790273
   name = 'CreateStudentUserAccounts1785206790273';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // DB mới tinh chưa có dữ liệu bảng roles: tạo 3 role cơ bản thay vì làm hỏng toàn bộ lượt migrate.
+    for (const name of ['ADMIN', 'TEACHER', 'STUDENT']) {
+      await queryRunner.query(
+        `INSERT INTO roles (name, description) SELECT $1::varchar, $1::varchar WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = $1::varchar)`,
+        [name],
+      );
+    }
+
     // Get STUDENT role ID
     const roles = await queryRunner.query(
       `SELECT id FROM roles WHERE name = 'STUDENT'`,

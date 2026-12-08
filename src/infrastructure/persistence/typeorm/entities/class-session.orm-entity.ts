@@ -50,6 +50,10 @@ export class ClassSessionOrmEntity {
   @Column({ type: 'boolean', name: 'attendance_locked', default: false })
   attendanceLocked!: boolean;
 
+  /** Buổi học bù / buổi đã sửa tay: không bị xóa hay ghi đè khi sinh lại lịch tự động. */
+  @Column({ type: 'boolean', name: 'is_manual', default: false })
+  isManual!: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
