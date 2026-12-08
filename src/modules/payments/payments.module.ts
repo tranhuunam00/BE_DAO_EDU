@@ -12,6 +12,7 @@ import {
 } from './application/ports/payment-services.port';
 import { ClaimTuitionTransferUseCase } from './application/use-cases/claim-tuition-transfer.use-case';
 import { GetTuitionPaymentRequestUseCase } from './application/use-cases/get-tuition-payment-request.use-case';
+import { GetTransferInfoUseCase } from './application/use-cases/get-transfer-info.use-case';
 import { SendTuitionPaymentRequestUseCase } from './application/use-cases/send-tuition-payment-request.use-case';
 import { TypeOrmPaymentPersistenceAdapter } from './infrastructure/persistence/typeorm-payment-persistence.adapter';
 import { PaymentConfigAdapter } from './infrastructure/services/payment-config.adapter';
@@ -49,6 +50,12 @@ import { StaticQrCodeAdapter } from './infrastructure/services/static-qr-code.ad
         persistence: PaymentPersistencePort,
         config: PaymentConfigPort,
       ) => new ClaimTuitionTransferUseCase(persistence, config),
+      inject: [PaymentPersistencePort, PaymentConfigPort],
+    },
+    {
+      provide: GetTransferInfoUseCase,
+      useFactory: (persistence: PaymentPersistencePort, config: PaymentConfigPort) =>
+        new GetTransferInfoUseCase(persistence, config),
       inject: [PaymentPersistencePort, PaymentConfigPort],
     },
     {

@@ -69,7 +69,17 @@ class TypeOrmPaymentTransactionContext implements PaymentTransactionContext {
       receiptCode: entity.receiptCode,
       studentUserId: entity.student?.userId ?? null,
       periodName: entity.period?.name ?? null,
+      studentName: entity.student
+        ? `${entity.student.lastName || ''} ${entity.student.firstName || ''}`.trim()
+        : null,
     };
+  }
+
+  async nextTransferSequence(): Promise<number> {
+    const rows: Array<{ n: string }> = await this.manager.query(
+      `SELECT nextval('tuition_transfer_code_seq') AS n`,
+    );
+    return Number(rows[0].n);
   }
 
   async findRequestByBillId(billId: string, lock = false) {

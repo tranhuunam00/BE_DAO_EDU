@@ -29,6 +29,7 @@ describe('Payments application use cases', () => {
       note: null,
       studentUserId: 'student-user',
       periodName: 'Học phí tháng 6',
+      studentName: 'Nguyễn Trần Trúc Lâm',
     });
     const config: PaymentConfigPort = {
       getBankAccount: () => ({
@@ -66,9 +67,17 @@ describe('Payments application use cases', () => {
     const result = await useCase.execute('bill-1');
 
     expect(result.status).toBe('pending');
-    expect(result.transferContent).toBe('DAOHPBILL1');
+    expect(result.transferContent).toBe('EDUCARE2606000001 NGUYEN TRAN TRUC LAM TT HOC PHI 6');
     expect(persistence.notifications).toHaveLength(1);
     expect(persistence.bills.get('bill-1')?.status).toBe('Unpaid');
+  });
+
+  it('gửi lại yêu cầu thanh toán giữ nguyên nội dung chuyển khoản đã sinh', async () => {
+    const { persistence, config, qrCode } = createContext();
+    const useCase = new SendTuitionPaymentRequestUseCase(persistence, config, qrCode);
+    const first = await useCase.execute('bill-1');
+    const second = await useCase.executeGenerateOnly('bill-1');
+    expect(second.transferContent).toBe(first.transferContent);
   });
 
   it('records a student claim without marking the bill paid', async () => {
@@ -114,7 +123,7 @@ describe('Payments application use cases', () => {
     expect(result.claimedAt).toBeDefined();
     expect(result.amount).toBe(1800000);
     expect(result.accountNumber).toBe('2152486504');
-    expect(result.transferContent).toBe('DAOHPBILLNOQR');
+    expect(result.transferContent).toMatch(/^EDUCARE2607\d{6} TT HOC PHI 7$/);
     expect(persistence.bills.get('bill-no-qr')?.status).toBe('Unpaid');
     expect(persistence.requests.get('bill-no-qr')).toBeDefined();
     expect(persistence.requests.get('bill-no-qr')?.status).toBe('processing');
@@ -181,6 +190,12 @@ class InMemoryPaymentPersistence
         (log) => log.paymentRequestId === request.id,
       ),
     };
+  }
+
+  private transferSeq = 0;
+  async nextTransferSequence() {
+    this.transferSeq += 1;
+    return this.transferSeq;
   }
 
   async findBillById(id: string) {

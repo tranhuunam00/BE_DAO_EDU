@@ -3,6 +3,7 @@ import { PaymentError } from '../../domain/errors/payment.error';
 import { presentPaymentRequest } from '../payment-presenter';
 import { PaymentPersistencePort } from '../ports/payment-persistence.port';
 import { PaymentConfigPort } from '../ports/payment-services.port';
+import { resolveTransferContent } from '../transfer-content.resolver';
 
 export class ClaimTuitionTransferUseCase {
   constructor(
@@ -29,7 +30,7 @@ export class ClaimTuitionTransferUseCase {
           accountNumber: '8888383999',
           accountName: 'CONG TY CO PHAN DAOGROUP',
         };
-        const transferContent = `DAOHP${bill.id.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+        const transferContent = await resolveTransferContent(context, bill, null);
         request = new TuitionPaymentRequest({
           billId: input.billId,
           amount: bill.totalAmount,

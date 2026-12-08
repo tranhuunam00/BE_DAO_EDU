@@ -16,6 +16,7 @@ export interface TuitionBill {
   receiptCode?: string | null;
   studentUserId: string | null;
   periodName: string | null;
+  studentName?: string | null;
 }
 
 export interface PaymentTransactionContext {
@@ -25,6 +26,8 @@ export interface PaymentTransactionContext {
     lock?: boolean,
   ): Promise<TuitionPaymentRequest | null>;
   saveRequest(request: TuitionPaymentRequest): Promise<TuitionPaymentRequest>;
+  /** Số thứ tự tiếp theo cho mã nội dung chuyển khoản (Postgres sequence, không trùng). */
+  nextTransferSequence(): Promise<number>;
   listPaymentLogs(paymentRequestId: string): Promise<PaymentLog[]>;
   savePaymentLog(log: PaymentLog): Promise<PaymentLog>;
   saveNotification(input: {

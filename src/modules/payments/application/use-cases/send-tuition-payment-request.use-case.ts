@@ -1,11 +1,12 @@
 import { PaymentError } from '../../domain/errors/payment.error';
 import { TuitionPaymentRequest } from '../../domain/entities/tuition-payment-request';
 import { presentPaymentRequest } from '../payment-presenter';
-import { PaymentPersistencePort } from '../ports/payment-persistence.port';
+import { PaymentPersistencePort, PaymentTransactionContext, TuitionBill } from '../ports/payment-persistence.port';
 import {
   PaymentConfigPort,
   PaymentQrCodePort,
 } from '../ports/payment-services.port';
+import { resolveTransferContent } from '../transfer-content.resolver';
 
 export class SendTuitionPaymentRequestUseCase {
   constructor(
@@ -31,29 +32,7 @@ export class SendTuitionPaymentRequestUseCase {
         );
       }
 
-      const bank = this.config.getBankAccount();
-      const transferContent = `DAOHP${bill.id.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-      const now = new Date();
-      const qrUrl = this.qrCode.build({ bank, amount: bill.totalAmount, transferContent });
-
-      let request = await context.findRequestByBillId(billId);
-      if (request) {
-        request.reissue({ amount: bill.totalAmount, ...bank, transferContent, qrUrl, sentAt: now });
-      } else {
-        request = new TuitionPaymentRequest({
-          billId,
-          amount: bill.totalAmount,
-          ...bank,
-          transferContent,
-          qrUrl,
-          status: 'pending',
-          sentAt: now,
-          claimedAt: null,
-          reconciledAt: null,
-        });
-      }
-
-      const saved = await context.saveRequest(request);
+      const saved = await this.upsertRequest(context, bill);
       await context.saveNotification({
         userId: bill.studentUserId,
         type: 'tuition_payment_request',
@@ -82,29 +61,7 @@ export class SendTuitionPaymentRequestUseCase {
         throw new PaymentError('BILL_ALREADY_PAID', 'Hóa đơn đã được xác nhận thanh toán');
       }
 
-      const bank = this.config.getBankAccount();
-      const transferContent = `DAOHP${bill.id.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
-      const now = new Date();
-      const qrUrl = this.qrCode.build({ bank, amount: bill.totalAmount, transferContent });
-
-      let request = await context.findRequestByBillId(billId);
-      if (request) {
-        request.reissue({ amount: bill.totalAmount, ...bank, transferContent, qrUrl, sentAt: now });
-      } else {
-        request = new TuitionPaymentRequest({
-          billId,
-          amount: bill.totalAmount,
-          ...bank,
-          transferContent,
-          qrUrl,
-          status: 'pending',
-          sentAt: now,
-          claimedAt: null,
-          reconciledAt: null,
-        });
-      }
-
-      const saved = await context.saveRequest(request);
+      const saved = await this.upsertRequest(context, bill);
 
       // Gửi thông báo in-app nếu học sinh có tài khoản
       if (bill.studentUserId) {
@@ -121,5 +78,31 @@ export class SendTuitionPaymentRequestUseCase {
 
       return presentPaymentRequest(saved);
     });
+  }
+
+  private async upsertRequest(context: PaymentTransactionContext, bill: TuitionBill) {
+    const bank = this.config.getBankAccount();
+    const now = new Date();
+    let request = await context.findRequestByBillId(bill.id);
+    // Giữ nguyên nội dung chuyển khoản đã sinh: phụ huynh có thể đã chuyển với nội dung đó.
+    const transferContent = await resolveTransferContent(context, bill, request?.transferContent);
+    const qrUrl = this.qrCode.build({ bank, amount: bill.totalAmount, transferContent });
+
+    if (request) {
+      request.reissue({ amount: bill.totalAmount, ...bank, transferContent, qrUrl, sentAt: now });
+    } else {
+      request = new TuitionPaymentRequest({
+        billId: bill.id,
+        amount: bill.totalAmount,
+        ...bank,
+        transferContent,
+        qrUrl,
+        status: 'pending',
+        sentAt: now,
+        claimedAt: null,
+        reconciledAt: null,
+      });
+    }
+    return context.saveRequest(request);
   }
 }

@@ -92,6 +92,12 @@ export class TuitionPaymentRequest {
     });
   }
 
+  /** Gán nội dung chuyển khoản (chỉ khi chưa được đối soát). */
+  assignTransferContent(content: string) {
+    if (this.status === 'reconciled') return;
+    this.props.transferContent = content;
+  }
+
   claim(now: Date) {
     if (this.status === 'reconciled') return;
     if (this.status !== 'pending') {

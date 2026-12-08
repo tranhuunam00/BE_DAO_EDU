@@ -4,6 +4,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Post,
   Request,
   UseGuards,
@@ -17,6 +18,8 @@ import { JwtAuthGuard } from '../../infrastructure/security/jwt-auth.guard';
 import { Roles } from '../../infrastructure/security/roles.decorator';
 import { RolesGuard } from '../../infrastructure/security/roles.guard';
 
+import { GetTransferInfoUseCase } from '../../modules/payments/application/use-cases/get-transfer-info.use-case';
+
 @Controller('tuition-payment-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class TuitionPaymentRequestController {
@@ -24,6 +27,7 @@ export class TuitionPaymentRequestController {
     private readonly sendPaymentRequest: SendTuitionPaymentRequestUseCase,
     private readonly claimTransfer: ClaimTuitionTransferUseCase,
     private readonly getPaymentRequest: GetTuitionPaymentRequestUseCase,
+    private readonly getTransferInfo: GetTransferInfoUseCase,
   ) {}
 
   @Post('bills/:billId/send')
@@ -45,6 +49,19 @@ export class TuitionPaymentRequestController {
       this.claimTransfer.execute({
         billId,
         studentUserId: req.user.sub,
+      }),
+    );
+  }
+
+  /** Thông tin + nội dung chuyển khoản tự sinh để phụ huynh sao chép (QR tĩnh). */
+  @Post('bills/:billId/transfer-info')
+  @Roles(Role.ADMIN, Role.STUDENT)
+  async transferInfo(@Request() req: any, @Param('billId', ParseUUIDPipe) billId: string) {
+    return this.run(() =>
+      this.getTransferInfo.execute({
+        billId,
+        actorRole: req.user.role,
+        actorUserId: req.user.sub,
       }),
     );
   }
