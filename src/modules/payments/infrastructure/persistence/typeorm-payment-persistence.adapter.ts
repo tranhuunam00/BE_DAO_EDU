@@ -72,6 +72,7 @@ class TypeOrmPaymentTransactionContext implements PaymentTransactionContext {
       studentUserId: entity.student?.userId ?? null,
       periodName: entity.period?.name ?? null,
       periodId: entity.periodId ?? null,
+      billCode: entity.billCode ?? null,
       studentName: entity.student
         ? `${entity.student.lastName || ''} ${entity.student.firstName || ''}`.trim()
         : null,

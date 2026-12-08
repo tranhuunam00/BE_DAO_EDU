@@ -1121,8 +1121,11 @@ export class TypeOrmReportsQueryAdapter extends ReportsQueryPort {
          b.status AS "billStatus",
          CONCAT(s.last_name, ' ', s.first_name) AS "fullName",
          COALESCE(b.bill_code, b.id::varchar) AS "saleOrderId",
+         -- Receipt ID trên báo cáo dùng chung mã Sale Order (YYMM + 6 số thứ tự trong tháng)
+         COALESCE(b.bill_code, b.id::varchar) AS "receiptId",
          b.receipt_code AS "receiptCode",
          b.payment_date AS "receiptDate",
+         COALESCE(b.payment_date, b.billing_end_date) AS "saleReceiptDate",
          b.payment_method AS "paymentMethod",
          b.billing_end_date AS "dueDate",
          CASE
@@ -1139,6 +1142,7 @@ export class TypeOrmReportsQueryAdapter extends ReportsQueryPort {
          b.created_at AS "dateCreated",
          b.paid_amount AS "paidAmount",
          SUM(bi.sessions_count)::int AS "quantity",
+         SUM(bi.sessions_count)::int AS "serviceDurationValue",
          b.month AS "month",
          s.student_id AS "studentId",
          cl.class_code AS "classCode",
@@ -1153,7 +1157,7 @@ export class TypeOrmReportsQueryAdapter extends ReportsQueryPort {
        LEFT JOIN tuition_payment_requests tpr ON tpr.bill_id = b.id
        ${where}
        GROUP BY b.id, s.id, bi.class_id, bi.rate, cl.id, tpr.id
-       ORDER BY b.created_at DESC`,
+       ORDER BY b.month DESC, COALESCE(b.bill_code, b.id::varchar) ASC, "productItemName" ASC`,
       params,
     );
     return rows;

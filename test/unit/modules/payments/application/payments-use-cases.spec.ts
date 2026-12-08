@@ -10,6 +10,7 @@ import {
 import { PaymentLog } from '../../../../../src/modules/payments/domain/entities/payment-log';
 import { TuitionPaymentRequest } from '../../../../../src/modules/payments/domain/entities/tuition-payment-request';
 import { ClaimTuitionTransferUseCase } from '../../../../../src/modules/payments/application/use-cases/claim-tuition-transfer.use-case';
+import { GetTransferInfoUseCase } from '../../../../../src/modules/payments/application/use-cases/get-transfer-info.use-case';
 import { SendTuitionPaymentRequestUseCase } from '../../../../../src/modules/payments/application/use-cases/send-tuition-payment-request.use-case';
 import {
   STATIC_TRANSFER_QR_PATH,
@@ -30,6 +31,7 @@ describe('Payments application use cases', () => {
       studentUserId: 'student-user',
       periodName: 'Học phí tháng 6',
       studentName: 'Nguyễn Trần Trúc Lâm',
+      billCode: '2606000007',
     });
     const config: PaymentConfigPort = {
       getBankAccount: () => ({
@@ -67,7 +69,7 @@ describe('Payments application use cases', () => {
     const result = await useCase.execute('bill-1');
 
     expect(result.status).toBe('pending');
-    expect(result.transferContent).toBe('EDUCARE2606000001 NGUYEN TRAN TRUC LAM TT HOC PHI 6');
+    expect(result.transferContent).toBe('EDUCARE2606000007 NGUYEN TRAN TRUC LAM TT HOC PHI T6');
     expect(persistence.notifications).toHaveLength(1);
     expect(persistence.bills.get('bill-1')?.status).toBe('Unpaid');
   });
@@ -120,7 +122,7 @@ describe('Payments application use cases', () => {
     expect(first.title).toBe('Phụ huynh báo đã nộp học phí');
     expect(first.message).toContain('Nguyễn Trần Trúc Lâm');
     expect(first.message).toContain('1.250.000 đ');
-    expect(first.message).toContain('EDUCARE2606000001');
+    expect(first.message).toContain('EDUCARE2606000007');
     const link = new URL(`http://x${first.linkPath as string}`);
     expect(link.pathname).toBe('/admin/accounting');
     expect(link.searchParams.get('tab')).toBe('periods');
@@ -176,11 +178,45 @@ describe('Payments application use cases', () => {
     expect(result.claimedAt).toBeDefined();
     expect(result.amount).toBe(1800000);
     expect(result.accountNumber).toBe('2152486504');
-    expect(result.transferContent).toMatch(/^EDUCARE2607\d{6} TT HOC PHI 7$/);
+    expect(result.transferContent).toMatch(/^EDUCARE2607\d{6} TT HOC PHI T7$/);
     expect(persistence.bills.get('bill-no-qr')?.status).toBe('Unpaid');
     expect(persistence.requests.get('bill-no-qr')).toBeDefined();
     expect(persistence.requests.get('bill-no-qr')?.status).toBe('processing');
     expect(persistence.paymentLogs.at(-1)?.event).toBe('transfer_claimed');
+  });
+
+  it('nội dung CK = EDUCARE + mã Sale Order của hóa đơn + tên + TT HOC PHI T{tháng}', async () => {
+    const { persistence, config } = createContext();
+    const info = await new GetTransferInfoUseCase(persistence, config).execute({
+      billId: 'bill-1', actorRole: 'STUDENT', actorUserId: 'student-user',
+    });
+    expect(info.transferContent).toBe('EDUCARE2606000007 NGUYEN TRAN TRUC LAM TT HOC PHI T6');
+  });
+
+  it('PH chưa báo chuyển khoản: nội dung cũ được cập nhật theo mã Sale Order', async () => {
+    const { persistence, config } = createContext();
+    const useCase = new GetTransferInfoUseCase(persistence, config);
+    await useCase.execute({ billId: 'bill-1', actorRole: 'ADMIN', actorUserId: 'admin' });
+    const request = persistence.requests.get('bill-1')!;
+    request.assignTransferContent('EDUCARE2606000001 NGUYEN TRAN TRUC LAM TT HOC PHI 6');
+    await persistence.saveRequest(request);
+
+    const info = await useCase.execute({ billId: 'bill-1', actorRole: 'STUDENT', actorUserId: 'student-user' });
+    expect(info.transferContent).toBe('EDUCARE2606000007 NGUYEN TRAN TRUC LAM TT HOC PHI T6');
+  });
+
+  it('PH đã báo chuyển khoản: giữ nguyên nội dung cũ để đối soát', async () => {
+    const { persistence, config } = createContext();
+    const useCase = new GetTransferInfoUseCase(persistence, config);
+    await useCase.execute({ billId: 'bill-1', actorRole: 'ADMIN', actorUserId: 'admin' });
+    const request = persistence.requests.get('bill-1')!;
+    request.assignTransferContent('EDUCARE2606000001 NGUYEN TRAN TRUC LAM TT HOC PHI 6');
+    await persistence.saveRequest(request);
+    await new ClaimTuitionTransferUseCase(persistence, config).execute({ billId: 'bill-1', studentUserId: 'student-user' });
+
+    const info = await useCase.execute({ billId: 'bill-1', actorRole: 'ADMIN', actorUserId: 'admin' });
+    expect(info.status).toBe('processing');
+    expect(info.transferContent).toBe('EDUCARE2606000001 NGUYEN TRAN TRUC LAM TT HOC PHI 6');
   });
 
   it('PERFORMANCE BENCHMARK: claims 500 static QR tuition transfer requests within SLA 250ms', async () => {

@@ -17,6 +17,8 @@ export interface TuitionBill {
   studentUserId: string | null;
   periodName: string | null;
   periodId?: string | null;
+  /** Mã Sale Order (YYMM + 6 số), dùng làm mã trong nội dung chuyển khoản. */
+  billCode?: string | null;
   studentName?: string | null;
 }
 

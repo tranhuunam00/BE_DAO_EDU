@@ -84,8 +84,13 @@ export class SendTuitionPaymentRequestUseCase {
     const bank = this.config.getBankAccount();
     const now = new Date();
     let request = await context.findRequestByBillId(bill.id);
-    // Giữ nguyên nội dung chuyển khoản đã sinh: phụ huynh có thể đã chuyển với nội dung đó.
-    const transferContent = await resolveTransferContent(context, bill, request?.transferContent);
+    // Nội dung theo mã Sale Order; đã báo chuyển khoản thì giữ nguyên nội dung phụ huynh đã dùng.
+    const transferContent = await resolveTransferContent(
+      context,
+      bill,
+      request?.transferContent,
+      !!request && request.status !== 'pending',
+    );
     const qrUrl = this.qrCode.build({ bank, amount: bill.totalAmount, transferContent });
 
     if (request) {

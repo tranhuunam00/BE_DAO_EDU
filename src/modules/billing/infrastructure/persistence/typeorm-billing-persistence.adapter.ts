@@ -37,6 +37,7 @@ import { BillingAuditLogOrmEntity } from '../../../../infrastructure/persistence
 import { ClassStudentOrmEntity } from '../../../../infrastructure/persistence/typeorm/entities/class-student.orm-entity';
 import { TeacherOrmEntity } from '../../../../infrastructure/persistence/typeorm/entities/teacher.orm-entity';
 import dayjs from 'dayjs';
+import { SaleOrderCode } from '../../domain/value-objects/sale-order-code';
 
 @Injectable()
 export class TypeOrmBillingPersistenceAdapter extends BillingPersistencePort {
@@ -750,27 +751,19 @@ class TypeOrmBillingTransactionContext implements BillingTransactionContext {
   ): Promise<string[]> {
     const ids: string[] = [];
     if (type === 'tuition') {
-      const monthPart = period.month.replace('-', '').slice(-4);
-      const prefix = `INV-${monthPart}-`;
+      // Mã Sale Order: YYMM (tháng đợt thu) + 6 số thứ tự trong tháng, vd 2610000001.
+      const prefix = SaleOrderCode.prefix(period.month);
       const lastBill = await this.manager
         .getRepository(StudentMonthlyBillOrmEntity)
         .createQueryBuilder('bill')
-        .where('bill.bill_code LIKE :prefix', { prefix: `${prefix}%` })
+        .where('bill.bill_code ~ :pattern', { pattern: `^${prefix}[0-9]{6}$` })
         .orderBy('bill.bill_code', 'DESC')
         .getOne();
 
-      let nextSeq = 1;
-      if (lastBill && lastBill.billCode) {
-        const parts = lastBill.billCode.split('-');
-        const lastSeqStr = parts[parts.length - 1];
-        const lastSeq = parseInt(lastSeqStr, 10);
-        if (!isNaN(lastSeq)) {
-          nextSeq = lastSeq + 1;
-        }
-      }
+      let nextSeq = SaleOrderCode.nextSequence(period.month, lastBill?.billCode);
 
       for (const order of orders) {
-        const billCode = `${prefix}${String(nextSeq++).padStart(4, '0')}`;
+        const billCode = SaleOrderCode.format(period.month, nextSeq++);
         const bill = await this.manager
           .getRepository(StudentMonthlyBillOrmEntity)
           .save({

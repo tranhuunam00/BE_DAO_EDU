@@ -1,6 +1,5 @@
 import { TuitionPaymentRequest } from '../../domain/entities/tuition-payment-request';
 import { PaymentError } from '../../domain/errors/payment.error';
-import { isGeneratedTransferContent } from '../../domain/services/transfer-content';
 import { presentPaymentRequest } from '../payment-presenter';
 import { PaymentPersistencePort } from '../ports/payment-persistence.port';
 import { PaymentConfigPort } from '../ports/payment-services.port';
@@ -13,8 +12,8 @@ const STATIC_QR = '/qr_daogroup.png';
  * Thông tin chuyển khoản (kèm nội dung CK tự sinh) để phụ huynh sao chép khi thanh toán bằng QR tĩnh.
  * - Học sinh chỉ xem được hóa đơn của mình.
  * - Hóa đơn chưa có yêu cầu thanh toán: tạo yêu cầu "pending" (không gửi thông báo).
- * - Yêu cầu còn nội dung kiểu cũ và chưa báo chuyển khoản: đổi sang nội dung mới.
- * - Nội dung đã sinh thì giữ nguyên.
+ * - Yêu cầu chưa báo chuyển khoản: nội dung theo mã Sale Order (EDUCARE{mã} TÊN TT HOC PHI T{tháng}).
+ * - Đã báo chuyển khoản / đã đối soát: giữ nguyên nội dung phụ huynh đã dùng.
  */
 export class GetTransferInfoUseCase {
   constructor(
@@ -48,9 +47,13 @@ export class GetTransferInfoUseCase {
           reconciledAt: null,
         });
         request = await context.saveRequest(request);
-      } else if (!isGeneratedTransferContent(request.transferContent) && request.status === 'pending') {
-        request.assignTransferContent(await resolveTransferContent(context, bill, request.transferContent));
-        request = await context.saveRequest(request);
+      } else if (request.status === 'pending') {
+        // Phụ huynh chưa báo chuyển khoản: đưa nội dung về đúng mẫu theo mã Sale Order hiện tại.
+        const content = await resolveTransferContent(context, bill, request.transferContent);
+        if (content !== request.transferContent) {
+          request.assignTransferContent(content);
+          request = await context.saveRequest(request);
+        }
       }
 
       const logs = request.id ? await context.listPaymentLogs(request.id) : [];
