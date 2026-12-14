@@ -14,6 +14,7 @@ import { PaymentPeriodController } from '../../presentation/controllers/payment-
 import { BillingPersistencePort } from './application/ports/billing-persistence.port';
 import { CreatePaymentPeriodUseCase } from './application/use-cases/create-payment-period.use-case';
 import {
+  BulkConfirmBillingOrdersUseCase,
   DeleteBillingOrderUseCase,
   DeletePaymentPeriodUseCase,
   GetPaymentPeriodUseCase,
@@ -40,6 +41,7 @@ const useCases = [
   UpdatePaymentPeriodStatusUseCase,
   DeletePaymentPeriodUseCase,
   UpdateBillingOrderUseCase,
+  BulkConfirmBillingOrdersUseCase,
   DeleteBillingOrderUseCase,
   CalculateStudentTuitionUseCase,
   CalculateTeacherWageUseCase,

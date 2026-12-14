@@ -19,6 +19,8 @@ import { Roles } from '../../infrastructure/security/roles.decorator';
 import { RolesGuard } from '../../infrastructure/security/roles.guard';
 import { CreatePaymentPeriodUseCase } from '../../modules/billing/application/use-cases/create-payment-period.use-case';
 import {
+  BulkConfirmBillingOrdersUseCase,
+  BulkConfirmItem,
   DeleteBillingOrderUseCase,
   DeletePaymentPeriodUseCase,
   GetPaymentPeriodUseCase,
@@ -49,6 +51,7 @@ export class PaymentPeriodController {
     private readonly deletePeriodUseCase: DeletePaymentPeriodUseCase,
     private readonly updateOrder: UpdateBillingOrderUseCase,
     private readonly deleteOrderUseCase: DeleteBillingOrderUseCase,
+    private readonly bulkConfirmOrders: BulkConfirmBillingOrdersUseCase,
   ) {}
 
   @Get()
@@ -110,6 +113,26 @@ export class PaymentPeriodController {
   @ApiOperation({ summary: 'Xóa đợt thanh toán và các đơn liên quan' })
   deletePeriod(@Param('id') id: string) {
     return this.run(() => this.deletePeriodUseCase.execute(id));
+  }
+
+  @Post(':id/orders/bulk-confirm')
+  @ApiOperation({
+    summary: 'Xác nhận thanh toán đủ cho nhiều đơn cùng lúc (thu hàng loạt)',
+  })
+  bulkConfirm(
+    @Request() req: { user: { sub: string } },
+    @Param('id') id: string,
+    @Body('items') items: BulkConfirmItem[],
+    @Body('paymentDate') paymentDate?: string,
+  ) {
+    return this.run(() =>
+      this.bulkConfirmOrders.execute({
+        periodId: id,
+        items,
+        paymentDate,
+        actorId: req.user.sub,
+      }),
+    );
   }
 
   @Patch('orders/:type/:orderId')

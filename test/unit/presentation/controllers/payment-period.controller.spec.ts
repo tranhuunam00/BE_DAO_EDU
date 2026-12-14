@@ -13,6 +13,7 @@ describe('PaymentPeriodController', () => {
   let deletePeriodUseCase: { execute: jest.Mock };
   let updateOrder: { execute: jest.Mock };
   let deleteOrderUseCase: { execute: jest.Mock };
+  let bulkConfirmOrders: { execute: jest.Mock };
 
   beforeEach(() => {
     listPeriods = { execute: jest.fn() };
@@ -24,6 +25,7 @@ describe('PaymentPeriodController', () => {
     deletePeriodUseCase = { execute: jest.fn() };
     updateOrder = { execute: jest.fn() };
     deleteOrderUseCase = { execute: jest.fn() };
+    bulkConfirmOrders = { execute: jest.fn() };
 
     controller = new PaymentPeriodController(
       listPeriods as any,
@@ -35,10 +37,32 @@ describe('PaymentPeriodController', () => {
       deletePeriodUseCase as any,
       updateOrder as any,
       deleteOrderUseCase as any,
+      bulkConfirmOrders as any,
     );
   });
 
   const req = { user: { sub: 'admin-user-1' } };
+
+  it('bulk-confirms selected orders of a period as the current admin', async () => {
+    bulkConfirmOrders.execute.mockResolvedValue({ succeeded: ['b1'], failed: [] });
+    const items = [{ orderId: 'b1', paymentMethod: 'cash' }];
+
+    const result = await controller.bulkConfirm(req, 'period-1', items, '2026-12-14T00:00:00.000Z');
+    expect(bulkConfirmOrders.execute).toHaveBeenCalledWith({
+      periodId: 'period-1',
+      items,
+      paymentDate: '2026-12-14T00:00:00.000Z',
+      actorId: 'admin-user-1',
+    });
+    expect(result).toEqual({ succeeded: ['b1'], failed: [] });
+  });
+
+  it('maps bulk-confirm billing errors to HTTP errors', async () => {
+    bulkConfirmOrders.execute.mockRejectedValue(new BillingError('PERIOD_NOT_FOUND', 'x'));
+    await expect(controller.bulkConfirm(req, 'p', [], undefined)).rejects.toBeInstanceOf(NotFoundException);
+    bulkConfirmOrders.execute.mockRejectedValue(new BillingError('CLOSED_PERIOD_CANNOT_BE_CHANGED', 'y'));
+    await expect(controller.bulkConfirm(req, 'p', [], undefined)).rejects.toBeInstanceOf(BadRequestException);
+  });
 
   it('lists all payment periods', async () => {
     listPeriods.execute.mockResolvedValue([{ id: 'period-1' }]);

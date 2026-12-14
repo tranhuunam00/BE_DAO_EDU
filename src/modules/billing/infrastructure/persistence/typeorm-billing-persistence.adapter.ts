@@ -915,14 +915,18 @@ class TypeOrmBillingTransactionContext implements BillingTransactionContext {
     type: BillingOrderType,
     id: string,
   ): Promise<BillingOrderProps | null> {
+    // Khóa dòng (SELECT ... FOR UPDATE) trong transaction: hai lượt xác nhận
+    // chạy song song (vd. thu hàng loạt + bấm "Xác nhận đủ") phải xếp hàng,
+    // lượt sau thấy trạng thái Paid và bị từ chối, không thu trùng.
+    const lock = { mode: 'pessimistic_write' as const };
     const order =
       type === 'tuition'
         ? await this.manager
             .getRepository(StudentMonthlyBillOrmEntity)
-            .findOne({ where: { id } })
+            .findOne({ where: { id }, lock })
         : await this.manager
             .getRepository(TeacherMonthlyWageOrmEntity)
-            .findOne({ where: { id } });
+            .findOne({ where: { id }, lock });
     if (!order || !order.periodId) return null;
     return {
       id: order.id,
