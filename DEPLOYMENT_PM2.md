@@ -1,17 +1,9 @@
 # Backend PM2 release deployment
 
-Mỗi lần push lên nhánh `master`, workflow chỉ deploy khi commit mới nhất chứa:
+Mỗi lần push là tự deploy, không cần ghi chữ `release` trong commit:
 
-```text
-release v
-```
-
-Ví dụ:
-
-```bash
-git commit -m "release v1.0.0"
-git push origin master
-```
+- `master`: production (GitHub environment `production`).
+- `main`: dev/test (GitHub environment `development`).
 
 ## Chuẩn bị server một lần
 

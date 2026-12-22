@@ -12,11 +12,8 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      github.event.head_commit != null && (
-        (github.ref_name == 'main' && contains(github.event.head_commit.message, 'release v')) ||
-        (github.ref_name == 'master' && contains(github.event.head_commit.message, 'release_production v'))
-      )
+    # master -> production, main -> development; mỗi lần push đều tự deploy
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'master' && 'production' || 'development' }}
     timeout-minutes: 20
